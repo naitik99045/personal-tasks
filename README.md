@@ -140,7 +140,29 @@ task manager android/
 
 ---
 
-## 🚀 Getting Started
+## 📲 Download Ready-to-Install Android APK (GitHub Releases)
+You can download the compiled and installable Android application (`.apk`) directly from GitHub Releases without needing Android Studio or local build tools:
+
+1. Go to the [**GitHub Releases**](https://github.com/naitik99045/personal-tasks/releases) page.
+2. Under the latest release (e.g. `v1.0.0`), expand **Assets**.
+3. Download **`ChronoTask-v1.0.0.apk`** directly to your Android device.
+4. Tap the file to install (enable "Install unknown apps" in Android settings if prompted).
+
+### 🔄 Triggering a New APK Build on GitHub
+- **Via Git Tag**:
+  ```bash
+  git tag v1.0.0
+  git push origin v1.0.0
+  ```
+- **Via GitHub Web UI**:
+  1. Open your repository on GitHub.
+  2. Click the **Actions** tab.
+  3. Select **"Build & Release Android APK"** on the left.
+  4. Click **Run workflow** -> choose tag name -> click **Run workflow**.
+
+---
+
+## 🚀 Getting Started Locally
 
 ### Prerequisites
 - [Node.js](https://nodejs.org/) v18 or higher (v24 tested)

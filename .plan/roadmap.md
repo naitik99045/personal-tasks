@@ -60,12 +60,12 @@
   - *Done When:* Widget matches the in-app `qwenton-ui` Apple-minimalist aesthetic seamlessly.
 
 ## Phase 5: Security Audit, CI/CD Pipeline & GitHub Releases APK Automation
-- [ ] **Task 5.1: Automated GitHub Actions APK Build & GitHub Releases Workflow**
+- [x] **Task 5.1: Automated GitHub Actions APK Build & GitHub Releases Workflow**
   - *Action:* Create `.github/workflows/build-apk.yml` configured to build web assets (`npm ci && npm run build`), sync Capacitor Android container (`npx cap sync android`), compile the native Android APK via `./gradlew assembleDebug`, and automatically attach the APK to a GitHub Release using `softprops/action-gh-release@v2`. Support tag pushes (`v*`) and manual on-demand triggers (`workflow_dispatch`).
   - *Target Files:* `.github/workflows/build-apk.yml`
   - *Done When:* Workflow file is pushed to `main` and passes syntax verification.
-- [ ] **Task 5.2: Release Build Verification & Push Release Tag**
-  - *Action:* Commit workflow, create a git tag (e.g. `v1.0.0`), and push to GitHub origin (`git push origin v1.0.0`).
+- [x] **Task 5.2: Release Build Verification & Push Release Tag**
+  - *Action:* Commit workflow, create a git tag (`v1.0.0`), and push to GitHub origin (`git push origin v1.0.0`).
   - *Target Files:* Git repository remote `origin/main`
   - *Done When:* GitHub Actions builds the APK and publishes the release on GitHub Releases.
 - [ ] **Task 5.3: Defensive Audit & Final Verification**

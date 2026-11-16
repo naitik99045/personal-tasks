@@ -1,0 +1,128 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release Tag Name (e.g. v1.0.0)'
+        required: false
+        default: 'v1.0.0'
+      release_name:
+        description: 'Release Title'
+        required: false
+        default: 'ChronoTask Android Release v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Node Dependencies
+        run: npm install
+
+      - name: Compile Vite Production Web Application
+        run: npm run build
+
+      - name: Sync Web Assets to Capacitor Android
+        run: npx cap sync android
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Grant Execute Permissions for Gradlew
+        run: chmod +x android/gradlew
+
+      - name: Build Android Debug APK via Gradle
+        run: |
+          cd android
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Prepare APK Asset & Tag Resolution
+        id: prepare_apk
+        run: |
+          # Determine version tag
+          TAG="${{ github.ref_name }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ inputs.tag_name }}" ]; then
+            TAG="${{ inputs.tag_name }}"
+          fi
+          if [ -z "$TAG" ] || [ "$TAG" = "main" ]; then
+            TAG="v1.0.0"
+          fi
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          
+          # Copy and rename APK
+          APK_SRC="android/app/build/outputs/apk/debug/app-debug.apk"
+          APK_DEST="ChronoTask-${TAG}.apk"
+          if [ -f "$APK_SRC" ]; then
+            cp "$APK_SRC" "$APK_DEST"
+            echo "apk_path=$APK_DEST" >> $GITHUB_OUTPUT
+            echo "Successfully generated APK asset: $APK_DEST"
+          else
+            echo "Error: Output APK not found at $APK_SRC"
+            exit 1
+          fi
+
+      - name: Upload APK to GitHub Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ChronoTask-APK
+          path: ${{ steps.prepare_apk.outputs.apk_path }}
+          retention-days: 90
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+        with:
+          tag_name: ${{ steps.prepare_apk.outputs.tag }}
+          name: ${{ inputs.release_name || steps.prepare_apk.outputs.tag }}
+          files: ${{ steps.prepare_apk.outputs.apk_path }}
+          draft: false
+          prerelease: false
+          body: |
+            # ⏰ ChronoTask Android Release (${{ steps.prepare_apk.outputs.tag }})
+
+            Directly installable Android APK built automatically with GitHub Actions.
+
+            ### 📲 How to Install on Android
+            1. Download the attached **`${{ steps.prepare_apk.outputs.apk_path }}`** asset below directly to your phone.
+            2. Tap the downloaded `.apk` file to install (allow "Install from Unknown Sources" if prompted).
+            3. Launch **ChronoTask** and start tracking your discipline score!
+
+            ---
+
+            ### 🌟 Included Core Features:
+            - **Native Android Home Screen Widgets**:
+              - *ChronoScore Glance (2x1 / 2x2)*: Live score & rank badge directly on your home screen.
+              - *ChronoDesk Tasks & Clock (4x2 / 4x3)*: Active countdown, top urgent tasks, and 1-tap `(+)` quick-add shortcut.
+            - **Gamified Scoring Engine**: 100 baseline points, +10 points on punctual finish, -20 points timeout penalty.
+            - **Multi-Day Sprints**: 3, 4, 5-day cycles with end-of-cycle audit report & +50 PTS mastery bonus.
+            - **Task End Proof-of-Work**: Submit deliverables, links, and reflections upon finishing tasks.
+            - **Google 1-Tap & Email Auth**: Real-time cloud persistence with Firebase.
+            - **qwenton-ui Aesthetic**: Zero gradients, solid OKLCH color science, 3D interactive clock dial.
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
