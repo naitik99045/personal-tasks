@@ -12,6 +12,7 @@ import { ScoreHistoryModal } from './components/ScoreHistoryModal';
 import { AuthModal } from './components/AuthModal';
 import { Plus, CheckCircle2, Clock, AlertOctagon, Layers } from 'lucide-react';
 import { initNotificationEngine } from './services/notifications';
+import { checkWidgetLaunchIntent } from './services/widgetBridge';
 import './styles/theme.css';
 
 const MainScreen: React.FC = () => {
@@ -30,6 +31,15 @@ const MainScreen: React.FC = () => {
 
   useEffect(() => {
     initNotificationEngine();
+
+    // Check if launched via Android Home Screen Widget
+    checkWidgetLaunchIntent().then((intent) => {
+      if (intent.openModal === 'create_task') {
+        setIsNewTaskOpen(true);
+      } else if (intent.navigate === 'score') {
+        setIsHistoryOpen(true);
+      }
+    });
   }, []);
 
   const activeTasks = tasks.filter(t => t.status === 'active');

@@ -4,4 +4,8 @@
     <string name="title_activity_main">ChronoTask</string>
     <string name="package_name">com.qwenton.chronotask</string>
     <string name="custom_url_scheme">com.qwenton.chronotask</string>
+    <string name="widget_score_name">ChronoScore Glance</string>
+    <string name="widget_score_description">Glance your live Discipline Score and Rank directly on home screen.</string>
+    <string name="widget_tasks_name">ChronoDesk Tasks &amp; Clock</string>
+    <string name="widget_tasks_description">Track active tasks, sprint countdowns, and quick-add tasks from home screen.</string>
 </resources>

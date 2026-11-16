@@ -23,6 +23,7 @@ import {
   scheduleSprintDeadlineAlarm,
   cancelSprintDeadlineAlarm
 } from '../services/notifications';
+import { syncWidgetSnapshot } from '../services/widgetBridge';
 import { onAuthStateChanged, User } from 'firebase/auth';
 
 interface NewTaskInput {
@@ -187,6 +188,11 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     localStorage.setItem(LOCAL_STORAGE_KEY_REPORTS, JSON.stringify(sprintReports));
   }, [sprintReports]);
+
+  // Synchronize live snapshot to Android Home Screen Widgets
+  useEffect(() => {
+    syncWidgetSnapshot(profile, tasks, activeSprint);
+  }, [profile, tasks, activeSprint]);
 
   // Firebase Auth State Observer
   useEffect(() => {

@@ -2,7 +2,7 @@
 ## ChronoTask: Gamified Notes + Clock Task Manager for Android
 
 ### 1. Executive Summary
-ChronoTask is an Android application that combines note-taking with clock alarms, countdown timers, multi-day sprint accountability cycles (3, 4, 5 days), proof-of-work deliverable submissions, and a gamified behavioral accountability score system.
+ChronoTask is an Android application that combines note-taking with clock alarms, countdown timers, multi-day sprint accountability cycles (3, 4, 5 days), proof-of-work deliverable submissions, a gamified behavioral accountability score system, and **Native Android Home Screen Widgets** for persistent zero-friction tracking without having to open the app.
 
 ### 2. Core Game Loop & Scoring Mechanics
 - **Initial Baseline Score**: Every registered user starts with a base score of `100` points.
@@ -10,7 +10,7 @@ ChronoTask is an Android application that combines note-taking with clock alarms
 - **Deadline Breach Penalty (-20 Points)**: If a task's timer reaches zero without completion, the user is penalized `-20` points.
 - **Sprint Mastery Bonus (+50 Points)**: Successfully completing >= 80% of tasks during a multi-day sprint awards an additional +50 discipline points bonus upon report submission.
 - **Score Visibility & Rank HUD**:
-  - Live Score prominently displayed in the app header with tier indicators:
+  - Live Score prominently displayed in the app header and on Android widgets:
     - *Master (150+)*: Top tier discipline badge
     - *Punctual (100 - 149)*: Solid baseline performance
     - *At Risk (50 - 99)*: Warning state, encouragement to rebuild
@@ -48,8 +48,36 @@ ChronoTask is an Android application that combines note-taking with clock alarms
 - End-of-cycle report audit saves to Firebase Firestore (`users/{uid}/sprint_reports`).
 - +50 PTS Sprint Mastery Bonus if completion rate >= 80%.
 
-### 7. UI/UX Design System (Guided by `qwenton-ui`)
+### 7. Native Android Home Screen Widgets (Glance & Task Desk) (NEW)
+#### 7.1 Objective & Value Proposition
+Allow users to inspect their current Discipline Score, active sprint countdown, and pending urgent tasks directly from their Android Home Screen without needing to unlock and launch the application.
+
+#### 7.2 Widget Variants
+1. **ChronoScore Widget (2x1 / 2x2 Glance)**:
+   - **Primary Metric**: Large numeric Discipline Score (e.g., `120 PTS`).
+   - **Discipline Badge**: Dynamic colored tier indicator (Master / Punctual / At Risk / Critical).
+   - **Tally**: `[X] Completed • [Y] Missed`.
+   - **Interaction**: Tap opens MainActivity directly to Score / History view.
+2. **ChronoDesk Tasks & Clock Widget (4x2 / 4x3 Full Desk)**:
+   - **Header**: Live Sprint countdown timer (e.g. `02d 14h Left`) + Discipline Score + Quick `(+) Add Task` button.
+   - **Task Feed**: Displays the top 3-4 upcoming active tasks ordered by nearest deadline with priority badges.
+   - **Interaction**:
+     - Tapping a task item launches MainActivity directly to that task's detail / end task modal.
+     - Tapping `(+)` opens MainActivity with the Task Creation modal pre-opened.
+
+#### 7.3 Native Architecture & Data Synchronization Pipeline
+- **Capacitor to Native Bridge**:
+  - React app (`TaskContext.tsx`) persists snapshot data into Android's native `SharedPreferences` via a custom Capacitor Plugin (`WidgetBridgePlugin.java`).
+  - Saved payload includes: `{ score, tier, tasksCompleted, tasksMissed, sprintText, tasks: [...] }`.
+- **Broadcast Trigger**:
+  - Every time a task is added, ended, expired, or score changes, the bridge sends an explicit broadcast: `AppWidgetManager.ACTION_APPWIDGET_UPDATE`.
+- **AppWidgetProvider Implementation**:
+  - `ChronoScoreWidgetProvider.java` and `ChronoTasksWidgetProvider.java` handle `onUpdate()`, read `SharedPreferences`, populate `RemoteViews` layouts (`widget_score_layout.xml`, `widget_tasks_layout.xml`), and update the launcher widget views immediately.
+  - Zero-latency updates ensure the home screen always reflects the user's latest score.
+
+### 8. UI/UX Design System (Guided by `qwenton-ui`)
 - Apple-like minimalism with soft studio lighting.
 - **STRICTLY NO GRADIENTS**; flat solid OKLCH color values tokenized from `--brand-primary`.
 - Dark mode elevation with layered solid tones (16%, 20%, 26% lightness) and glare-free text (`oklch(90% ...)`).
 - 3D Interactive Clock face and Score Core dial built with `@react-three/fiber`.
+- Widget layouts utilize matching dark solid backgrounds (`#181926`, `#222436`) with high-contrast, APCA-compliant typography.

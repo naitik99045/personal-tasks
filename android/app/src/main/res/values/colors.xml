@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- qwenton-ui Solid OKLCH equivalents -->
+    <color name="widget_bg_base">#161726</color>
+    <color name="widget_bg_card">#202236</color>
+    <color name="widget_border">#2C304B</color>
+    <color name="widget_brand_primary">#3B82F6</color>
+    <color name="widget_brand_badge">#1E293B</color>
+    <color name="widget_text_primary">#F1F5F9</color>
+    <color name="widget_text_secondary">#94A3B8</color>
+    <color name="widget_text_muted">#64748B</color>
+    <color name="widget_success">#10B981</color>
+    <color name="widget_penalty">#EF4444</color>
+    <color name="widget_warning">#F59E0B</color>
+</resources>

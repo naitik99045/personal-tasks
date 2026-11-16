@@ -33,6 +33,32 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- ChronoScore Glance Home Screen Widget -->
+        <receiver
+            android:name=".ChronoScoreWidgetProvider"
+            android:label="@string/widget_score_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_score_info" />
+        </receiver>
+
+        <!-- ChronoDesk Tasks & Clock Home Screen Widget -->
+        <receiver
+            android:name=".ChronoTasksWidgetProvider"
+            android:label="@string/widget_tasks_name"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_tasks_info" />
+        </receiver>
     </application>
 
     <!-- Permissions -->
