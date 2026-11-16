@@ -2,7 +2,7 @@
 ## ChronoTask: Gamified Notes + Clock Task Manager for Android
 
 ### 1. Executive Summary
-ChronoTask is an Android application that combines note-taking with clock alarms, countdown timers, multi-day sprint accountability cycles (3, 4, 5 days), proof-of-work deliverable submissions, a gamified behavioral accountability score system, and **Native Android Home Screen Widgets** for persistent zero-friction tracking without having to open the app.
+ChronoTask is an Android application that combines note-taking with clock alarms, countdown timers, multi-day sprint accountability cycles (3, 4, 5 days), proof-of-work deliverable submissions, a gamified behavioral accountability score system, **Native Android Home Screen Widgets**, and an **Automated GitHub Releases CI/CD Pipeline** that compiles and publishes ready-to-install Android APKs (`.apk`) directly on GitHub.
 
 ### 2. Core Game Loop & Scoring Mechanics
 - **Initial Baseline Score**: Every registered user starts with a base score of `100` points.
@@ -48,36 +48,40 @@ ChronoTask is an Android application that combines note-taking with clock alarms
 - End-of-cycle report audit saves to Firebase Firestore (`users/{uid}/sprint_reports`).
 - +50 PTS Sprint Mastery Bonus if completion rate >= 80%.
 
-### 7. Native Android Home Screen Widgets (Glance & Task Desk) (NEW)
-#### 7.1 Objective & Value Proposition
-Allow users to inspect their current Discipline Score, active sprint countdown, and pending urgent tasks directly from their Android Home Screen without needing to unlock and launch the application.
-
-#### 7.2 Widget Variants
-1. **ChronoScore Widget (2x1 / 2x2 Glance)**:
-   - **Primary Metric**: Large numeric Discipline Score (e.g., `120 PTS`).
-   - **Discipline Badge**: Dynamic colored tier indicator (Master / Punctual / At Risk / Critical).
-   - **Tally**: `[X] Completed • [Y] Missed`.
-   - **Interaction**: Tap opens MainActivity directly to Score / History view.
-2. **ChronoDesk Tasks & Clock Widget (4x2 / 4x3 Full Desk)**:
-   - **Header**: Live Sprint countdown timer (e.g. `02d 14h Left`) + Discipline Score + Quick `(+) Add Task` button.
-   - **Task Feed**: Displays the top 3-4 upcoming active tasks ordered by nearest deadline with priority badges.
-   - **Interaction**:
-     - Tapping a task item launches MainActivity directly to that task's detail / end task modal.
-     - Tapping `(+)` opens MainActivity with the Task Creation modal pre-opened.
-
-#### 7.3 Native Architecture & Data Synchronization Pipeline
-- **Capacitor to Native Bridge**:
-  - React app (`TaskContext.tsx`) persists snapshot data into Android's native `SharedPreferences` via a custom Capacitor Plugin (`WidgetBridgePlugin.java`).
-  - Saved payload includes: `{ score, tier, tasksCompleted, tasksMissed, sprintText, tasks: [...] }`.
-- **Broadcast Trigger**:
-  - Every time a task is added, ended, expired, or score changes, the bridge sends an explicit broadcast: `AppWidgetManager.ACTION_APPWIDGET_UPDATE`.
-- **AppWidgetProvider Implementation**:
-  - `ChronoScoreWidgetProvider.java` and `ChronoTasksWidgetProvider.java` handle `onUpdate()`, read `SharedPreferences`, populate `RemoteViews` layouts (`widget_score_layout.xml`, `widget_tasks_layout.xml`), and update the launcher widget views immediately.
-  - Zero-latency updates ensure the home screen always reflects the user's latest score.
+### 7. Native Android Home Screen Widgets (Glance & Task Desk)
+- **ChronoScore Widget (2x1 / 2x2 Glance)**: Live numeric Discipline Score, Tier badge, and completed/missed ratio.
+- **ChronoDesk Tasks & Clock Widget (4x2 / 4x3 Full Desk)**: Active Sprint countdown timer, upcoming tasks feed, and 1-tap `(+)` quick-add shortcut.
+- **Native Bridge (`WidgetBridgePlugin.java`)**: Writes state to Android `SharedPreferences` and broadcasts `ACTION_APPWIDGET_UPDATE`.
 
 ### 8. UI/UX Design System (Guided by `qwenton-ui`)
 - Apple-like minimalism with soft studio lighting.
 - **STRICTLY NO GRADIENTS**; flat solid OKLCH color values tokenized from `--brand-primary`.
 - Dark mode elevation with layered solid tones (16%, 20%, 26% lightness) and glare-free text (`oklch(90% ...)`).
 - 3D Interactive Clock face and Score Core dial built with `@react-three/fiber`.
-- Widget layouts utilize matching dark solid backgrounds (`#181926`, `#222436`) with high-contrast, APCA-compliant typography.
+
+### 9. Automated Android APK Build & GitHub Releases (CI/CD) (NEW)
+#### 9.1 Objective
+Provide an automated GitHub Actions pipeline that turns the repository into an installable Android `.apk` package and automatically creates a new GitHub Release with the APK attached as a downloadable asset.
+
+#### 9.2 Pipeline Architecture (`.github/workflows/build-apk.yml`)
+- **Triggers**:
+  - Push on version tags (e.g. `v1.0.0`, `v1.0.1`, `v*`).
+  - Manual on-demand trigger via GitHub `workflow_dispatch` with custom version tag and release title input.
+- **Build Matrix & Environment**:
+  - Runner: `ubuntu-latest`.
+  - Node.js: `v20` (builds web assets via `npm ci` and `npm run build`).
+  - Java: OpenJDK 17 (`actions/setup-java@v4`).
+  - Android SDK: Pre-configured build tools on GitHub Actions runner.
+- **Build Steps**:
+  1. `actions/checkout@v4`.
+  2. `actions/setup-node@v4` with npm cache.
+  3. `npm ci` & `npm run build`.
+  4. `npx cap sync android`.
+  5. Setup JDK 17 with Temurin distribution.
+  6. Execute `chmod +x android/gradlew`.
+  7. Run `./gradlew assembleDebug` (outputs `app-debug.apk` universally installable without keystore friction).
+  8. Rename output artifact to `ChronoTask-v${VERSION}.apk`.
+- **Release Automation**:
+  - Uses `softprops/action-gh-release@v2` with `GITHUB_TOKEN`.
+  - Attaches `ChronoTask-v${VERSION}.apk`.
+  - Generates automated release changelog and installation instructions.
