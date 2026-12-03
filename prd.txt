@@ -1,87 +1,35 @@
 # Product Requirements Document (PRD)
-## ChronoTask: Gamified Notes + Clock Task Manager for Android
+## ChronoTask: Notes + Clock Task Manager for Android (v2.0.0)
 
 ### 1. Executive Summary
-ChronoTask is an Android application that combines note-taking with clock alarms, countdown timers, multi-day sprint accountability cycles (3, 4, 5 days), proof-of-work deliverable submissions, a gamified behavioral accountability score system, **Native Android Home Screen Widgets**, and an **Automated GitHub Releases CI/CD Pipeline** that compiles and publishes ready-to-install Android APKs (`.apk`) directly on GitHub.
+ChronoTask is a Capacitor Android + Firebase productivity app pairing structured task notes with strict countdown clocks, an accountability score loop, multi-day sprint tracking (3, 4, 5, or 7 days), deliverable submissions, native Android home screen widgets, a daily 7:00 AM morning briefing notification, native Google & Email authentication, and automated GitHub Releases APK builds.
 
 ### 2. Core Game Loop & Scoring Mechanics
-- **Initial Baseline Score**: Every registered user starts with a base score of `100` points.
-- **Task Success (+10 Points)**: When a user finishes and checks off a task before its scheduled timer/deadline expires and submits their task deliverable report ("what was made"), their score increases by `+10` points.
-- **Deadline Breach Penalty (-20 Points)**: If a task's timer reaches zero without completion, the user is penalized `-20` points.
-- **Sprint Mastery Bonus (+50 Points)**: Successfully completing >= 80% of tasks during a multi-day sprint awards an additional +50 discipline points bonus upon report submission.
-- **Score Visibility & Rank HUD**:
-  - Live Score prominently displayed in the app header and on Android widgets:
-    - *Master (150+)*: Top tier discipline badge
-    - *Punctual (100 - 149)*: Solid baseline performance
-    - *At Risk (50 - 99)*: Warning state, encouragement to rebuild
-    - *Critical (< 50)*: Danger state, urgent task recovery needed
-  - Score history log recording every credit (+10) and deduction (-20) with timestamp and task reference.
+- **Initial Baseline Score**: New accounts begin with `100` points.
+- **Punctual Completion (`+10` points)**: Completing a task before expiration with a deliverable summary credits `+10` points.
+- **Deadline Missed (`-20` points)**: Failing to complete a task before its countdown hits zero deducts `-20` points.
+- **Sprint Mastery Bonus (`+50` points)**: Reaching >= 80% completion upon submitting a multi-day sprint report awards `+50` bonus points.
+- **Tiers**: Master (`150+`), Punctual (`100–149`), At Risk (`50–99`), Critical (`< 50`).
 
-### 3. Authentication System (Google + Email)
-- **Google 1-Tap Sign-In**: Native Google OAuth provider (`GoogleAuthProvider`) integrated with Firebase Auth. Displays user avatar and email.
-- **Email & Password**: Registration and login with password validation.
-- **Anonymous Guest Mode**: Instant trial without requiring credentials, with option to link/upgrade to Google or Email.
-- **Cloud Firestore Persistence**: Bound to Google services configuration (`personal-tasks-5f879`).
+### 3. Authentication & Per-Account Cloud Persistence
+- **Native Google Sign-In (`@capacitor-firebase/authentication`)**: Native Google Sign-In flow on Android passing `idToken` to `GoogleAuthProvider.credential` + `signInWithCredential`, plus popup/redirect on browsers.
+- **Email & Password + Guest Mode**: Registered email accounts and anonymous guest fallback.
+- **Account-Scoped Firestore Persistence (`personal-tasks-5f879` / `com.qwenton.tasks`)**:
+  - Records `email`, `displayName`, `score`, `tasksCompleted`, `tasksMissed`, and timestamps on `users/{uid}` via `setDoc(..., { merge: true })`.
+  - Reads and syncs `tasks`, `history`, `state/current_sprint`, and `sprint_reports` on login without leaking `localStorage` state across accounts.
 
-### 4. Multi-Task Creation & Batch Deployment
-- **Single Task Creation**: Detailed modal with title, rich notes, priority, and countdown clock (15m, 30m, 1h, 2h, custom).
-- **Batch Multi-Task Creation**: Rapid entry mode allowing users to input multiple task objectives at once with a shared sprint timer or individual timers.
+### 4. Daily 7:00 AM Morning Briefing Notification
+- Scheduled natively via `MorningBriefingScheduler` (`AlarmManager`) and restored across restarts by `BootCompletedReceiver`.
+- Reads live pending task list from `SharedPreferences` (`ChronoWidgetPrefs`) and formats remaining/overdue time (`MorningBriefingReceiver`).
+- Configurable inside the app (`MorningBriefingModal.tsx`) for enable/disable, custom wake time, and test dispatch.
 
-### 5. Task End Responses: Proof of Work / Deliverable Submission
-- When an operative clicks **"End Task"** on an active task:
-  - An **End Task Submission Modal** opens requiring or prompting for what was produced.
-  - Fields:
-    - *Deliverable Summary*: Short statement of what was created (e.g. "Drafted product launch slides and exported PDF").
-    - *Output / Deliverable URL (Optional)*: Link to GitHub PR, Figma file, Google Doc, Loom, or production URL.
-    - *Reflection Notes (Optional)*: Contextual notes on execution.
-  - Upon submission:
-    - The task is marked `completed`.
-    - Deliverable details are permanently attached to the task record.
-    - +10 Points are credited to the user's score.
-    - Celebratory confetti & triumph audio chime are triggered.
-  - In the "Done" tab, completed tasks display a **"View Deliverable"** badge that reveals the submitted work and clickable output link.
+### 5. Native Android Home Screen Widgets
+- **Score Glance (`2x1` / `ChronoScoreWidgetProvider`)**: Score, tier badge, pending count, completed count, refresh action.
+- **Pending Tasks Desk (`4x2` / `ChronoTasksWidgetProvider`)**: Sprint timer, 4 dynamic task rows with deadline countdowns calculated from `deadlineMs`, clean empty state, refresh action, and quick-add launch trigger.
+- **Launcher Pinning (`WidgetsModal.tsx`)**: Triggers Android `AppWidgetManager.requestPinAppWidget` where supported.
 
-### 6. Multi-Day Sprint Timers & Report Submission
-- Users can launch focused accountability cycles for **3 Days**, **4 Days**, **5 Days**, or 7 Days.
-- Shows **Days : Hours : Minutes : Seconds** countdown with an elapsed progress bar.
-- Background push notification at 0: *"Your timer has ended! Submit your report on how many tasks you have done."*
-- End-of-cycle report audit saves to Firebase Firestore (`users/{uid}/sprint_reports`).
-- +50 PTS Sprint Mastery Bonus if completion rate >= 80%.
+### 6. UI System (`unslop`)
+- Quiet dark Graphite palette (`#0a0a0b` canvas, `#141415` raised, `#ededed` primary ink), hairline borders, 4px spacing rhythm, `tabular-nums`, sentence case copy, calibrated SVG `TimepieceDial`, zero gradients, zero emojis.
 
-### 7. Native Android Home Screen Widgets (Glance & Task Desk)
-- **ChronoScore Widget (2x1 / 2x2 Glance)**: Live numeric Discipline Score, Tier badge, and completed/missed ratio.
-- **ChronoDesk Tasks & Clock Widget (4x2 / 4x3 Full Desk)**: Active Sprint countdown timer, upcoming tasks feed, and 1-tap `(+)` quick-add shortcut.
-- **Native Bridge (`WidgetBridgePlugin.java`)**: Writes state to Android `SharedPreferences` and broadcasts `ACTION_APPWIDGET_UPDATE`.
-
-### 8. UI/UX Design System (Guided by `qwenton-ui`)
-- Apple-like minimalism with soft studio lighting.
-- **STRICTLY NO GRADIENTS**; flat solid OKLCH color values tokenized from `--brand-primary`.
-- Dark mode elevation with layered solid tones (16%, 20%, 26% lightness) and glare-free text (`oklch(90% ...)`).
-- 3D Interactive Clock face and Score Core dial built with `@react-three/fiber`.
-
-### 9. Automated Android APK Build & GitHub Releases (CI/CD) (NEW)
-#### 9.1 Objective
-Provide an automated GitHub Actions pipeline that turns the repository into an installable Android `.apk` package and automatically creates a new GitHub Release with the APK attached as a downloadable asset.
-
-#### 9.2 Pipeline Architecture (`.github/workflows/build-apk.yml`)
-- **Triggers**:
-  - Push on version tags (e.g. `v1.0.0`, `v1.0.1`, `v*`).
-  - Manual on-demand trigger via GitHub `workflow_dispatch` with custom version tag and release title input.
-- **Build Matrix & Environment**:
-  - Runner: `ubuntu-latest`.
-  - Node.js: `v20` (builds web assets via `npm ci` and `npm run build`).
-  - Java: OpenJDK 17 (`actions/setup-java@v4`).
-  - Android SDK: Pre-configured build tools on GitHub Actions runner.
-- **Build Steps**:
-  1. `actions/checkout@v4`.
-  2. `actions/setup-node@v4` with npm cache.
-  3. `npm ci` & `npm run build`.
-  4. `npx cap sync android`.
-  5. Setup JDK 17 with Temurin distribution.
-  6. Execute `chmod +x android/gradlew`.
-  7. Run `./gradlew assembleDebug` (outputs `app-debug.apk` universally installable without keystore friction).
-  8. Rename output artifact to `ChronoTask-v${VERSION}.apk`.
-- **Release Automation**:
-  - Uses `softprops/action-gh-release@v2` with `GITHUB_TOKEN`.
-  - Attaches `ChronoTask-v${VERSION}.apk`.
-  - Generates automated release changelog and installation instructions.
+### 7. Automated Android APK Build & GitHub Releases
+- Workflow `.github/workflows/build-apk.yml` builds web assets (`npm run build`), syncs Capacitor (`npx cap sync android`), accepts pre-installed Android SDK licenses on `ubuntu-latest`, compiles `./gradlew assembleDebug`, records the build's `SHA-1` & `SHA-256` fingerprints, and publishes `ChronoTask-${TAG}.apk` via `softprops/action-gh-release@v2`.

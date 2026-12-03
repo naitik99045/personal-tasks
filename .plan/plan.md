@@ -1,37 +1,16 @@
-# Implementation Plan: ChronoTask (Android Notes + Clock Gamified Task Manager)
+# ChronoTask Execution Plan & Completed Milestones
 
-## Overview
-Comprehensive plan for Google Auth, Email Auth, Multi-Task creation, Task End Deliverable Responses ("what was made"), and full Android UI redesign using `qwenton-ui` principles.
+## Phases 1–8: Foundation & Core Features (Completed)
+- [x] React 18 + TypeScript + Vite + Capacitor 6 Android shell.
+- [x] Gamified accountability score (100 baseline, +10 completion, -20 deadline breach, +50 >=80% sprint mastery bonus).
+- [x] Batch multi-task deployment and post-task deliverable submission (`EndTaskModal.tsx`).
+- [x] Multi-day sprint cycles (3, 4, 5, 7 days) and completion reports.
 
----
-
-## Phase 1 to 7: Core Scaffolding & Sprints (COMPLETED)
-- [x] Vite + React 18 + TypeScript + Three.js / R3F setup.
-- [x] Initial `qwenton-ui` OKLCH color tokenization (no gradients, dark mode elevation).
-- [x] Firebase service layer connected to `personal-tasks-5f879`.
-- [x] Gamified Score Engine (100 base, +10 complete, -20 deadline miss).
-- [x] Multi-Day Sprint Timers (3, 4, 5 days) & End-of-Cycle Report submission.
-- [x] Capacitor 6 native Android platform integration.
-
----
-
-## Phase 8: Google Auth, Multi-Task Batching, Task End Responses & UI Redesign (COMPLETED)
-- [x] **Google & Email Authentication Enhancement**:
-  - Implemented `loginWithGoogle()` with `GoogleAuthProvider` with web popup and redirect fallbacks.
-  - Redesigned `AuthModal.tsx` with clean Google 1-Tap authentication, Email/Password tabs, and user profile display.
-- [x] **Multi-Task Creation Engine**:
-  - Updated `src/context/TaskContext.tsx` with `addMultipleTasks()`.
-  - Redesigned `CreateTaskModal.tsx` with a dual-mode interface:
-    - Mode A: Single Task Creation (with rich notes and presets).
-    - Mode B: Batch Multi-Task Creation (add multiple tasks at once with shared or individual timers).
-- [x] **Task End Responses (Submit What Was Made)**:
-  - Updated `src/types/index.ts` to include `TaskSubmission` (summary of what was made, optional output URL, reflection notes).
-  - Created `EndTaskModal.tsx` for submitting proof-of-work deliverables upon task completion.
-  - Updated `TaskCard.tsx` to launch `EndTaskModal` when clicking "End Task", and render deliverable details on completed tasks.
-  - Synced task deliverables to Firebase Firestore.
-- [x] **Android UI Redesign (`qwenton-ui` Strict Polish)**:
-  - Redesigned `theme.css` with enhanced OKLCH tokens, glassmorphism surface borders, and glare-attenuated typography.
-  - Polished `Clock3D.tsx` with grounded Apple-minimalist studio lighting and smooth rotational physics.
-  - Redesigned App navigation and floating action button with tactile haptic states.
-- [x] **Build & Android Sync Verification**:
-  - Compiled with `tsc && vite build`, synced with Capacitor Android, and verified code 0.
+## Phase 9: Reliability, Widgets, Morning Briefing, UI Unslop & Release CI (v2.0.0 - Completed)
+- [x] Aligned Android `applicationId` to `com.qwenton.tasks` matching `google-services.json`.
+- [x] Integrated `@capacitor-firebase/authentication` (`rgcfaIncludeGoogle = true`) and Web Client ID in `strings.xml` so Google Sign-In executes natively on Android without WebView `disallowed_useragent` failure.
+- [x] Fixed per-account Cloud Firestore load/save pipeline (`users/{uid}`) with `setDoc(..., { merge: true })`, `stripUndefined(...)`, and account-isolated local caching so user `email`, `score`, `tasks`, `history`, and `sprint_reports` persist reliably.
+- [x] Implemented native Daily 7:00 AM Morning Briefing (`MorningBriefingScheduler`, `MorningBriefingReceiver`, `BootCompletedReceiver`, `MorningBriefingModal.tsx`).
+- [x] Upgraded `ChronoScoreWidgetProvider` (`2x1`) and `ChronoTasksWidgetProvider` (`4x2`) with dynamic countdown formatting from `deadlineMs`, clean empty states, refresh broadcast action, quick-add trigger, and launcher pinning (`requestPinAppWidget`).
+- [x] Executed full 9-pass `unslop` UI overhaul (`TimepieceDial.tsx`, Graphite `theme.css`, zero emojis/exclamation marks/gradients, sentence case, `tabular-nums`, URL protocol sanitization in `TaskCard.tsx`).
+- [x] Replaced failing `android-actions/setup-android@v3` in `.github/workflows/build-apk.yml` with pre-installed runner Android SDK licensing, CRLF fix for `android/gradlew`, and `ChronoTask-v2.0.0.apk` release publishing.

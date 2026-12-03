@@ -3,10 +3,10 @@ export type TaskPriority = 'low' | 'medium' | 'high';
 export type TaskStatus = 'active' | 'completed' | 'missed';
 
 export interface TaskSubmission {
-  deliverableSummary: string; // What the operative created / completed
-  outputUrl?: string; // Optional link to deliverable, GitHub, Figma, doc
-  reflectionNotes?: string; // Optional execution notes
-  completedAt: string; // ISO String
+  deliverableSummary: string;
+  outputUrl?: string;
+  reflectionNotes?: string;
+  completedAt: string;
 }
 
 export interface Task {
@@ -20,7 +20,7 @@ export interface Task {
   penaltyApplied: boolean;
   rewardApplied: boolean;
   completedAt?: string;
-  submission?: TaskSubmission; // End-task proof-of-work response
+  submission?: TaskSubmission;
 }
 
 export interface ScoreLog {
@@ -43,23 +43,28 @@ export interface UserProfile {
   tasksCompleted: number;
   tasksMissed: number;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export type ScoreTier = 'Master' | 'Punctual' | 'At Risk' | 'Critical';
 
-export function getScoreTier(score: number): { tier: ScoreTier; label: string; colorClass: string } {
+export function getScoreTier(score: number): {
+  tier: ScoreTier;
+  label: string;
+  tone: 'positive' | 'accent' | 'warning' | 'negative';
+} {
   if (score >= 150) {
-    return { tier: 'Master', label: 'Master (Elite Discipline)', colorClass: 'badge-brand' };
-  } else if (score >= 100) {
-    return { tier: 'Punctual', label: 'Punctual (On Track)', colorClass: 'badge-success' };
-  } else if (score >= 50) {
-    return { tier: 'At Risk', label: 'At Risk (Action Needed)', colorClass: 'badge-warning' };
-  } else {
-    return { tier: 'Critical', label: 'Critical (High Penalty)', colorClass: 'badge-penalty' };
+    return { tier: 'Master', label: 'Master', tone: 'positive' };
   }
+  if (score >= 100) {
+    return { tier: 'Punctual', label: 'Punctual', tone: 'accent' };
+  }
+  if (score >= 50) {
+    return { tier: 'At Risk', label: 'At risk', tone: 'warning' };
+  }
+  return { tier: 'Critical', label: 'Critical', tone: 'negative' };
 }
 
-// Multi-Day Sprint & Report Types
 export interface Sprint {
   id: string;
   name: string;
@@ -82,8 +87,14 @@ export interface SprintReport {
   submittedAt: string;
   tasksDoneCount: number;
   tasksMissedCount: number;
-  completionRate: number; // percentage
+  completionRate: number;
   netScoreChange: number;
   userNotes: string;
   bonusAwarded: number;
+}
+
+export interface MorningBriefingConfig {
+  enabled: boolean;
+  hour: number;
+  minute: number;
 }

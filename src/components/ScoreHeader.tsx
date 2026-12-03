@@ -1,192 +1,180 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useTasks } from '../context/TaskContext';
-import { getScoreTier } from '../types';
-import { Shield, History, UserCheck, UserX, PlusCircle, Flame, Bell } from 'lucide-react';
-import { triggerTestNotification } from '../services/notifications';
+import { Bell, History, LayoutGrid, User as UserIcon } from 'lucide-react';
 
 interface ScoreHeaderProps {
   onOpenHistory: () => void;
   onOpenAuth: () => void;
-  onOpenNewTask: () => void;
+  onOpenBriefing: () => void;
+  onOpenWidgets: () => void;
 }
 
 export const ScoreHeader: React.FC<ScoreHeaderProps> = ({
   onOpenHistory,
   onOpenAuth,
-  onOpenNewTask
+  onOpenBriefing,
+  onOpenWidgets
 }) => {
-  const { profile, user, scoreNotification } = useTasks();
-  const [testSent, setTestSent] = useState(false);
-  const tierInfo = getScoreTier(profile.score);
+  const { user, syncStatus, morningBriefing, scoreNotification } = useTasks();
 
-  const handleTestNotification = async () => {
-    await triggerTestNotification();
-    setTestSent(true);
-    setTimeout(() => setTestSent(false), 5000);
-  };
+  const isSignedIn = Boolean(user && !user.isAnonymous);
+  const accountLabel = isSignedIn
+    ? user?.email?.split('@')[0] || user?.displayName || 'Account'
+    : 'Sign in';
+
+  const statusDotColor =
+    syncStatus === 'synced'
+      ? 'var(--positive)'
+      : syncStatus === 'error'
+      ? 'var(--negative)'
+      : syncStatus === 'syncing'
+      ? 'var(--warning)'
+      : 'var(--text-muted)';
 
   return (
-    <header style={{
-      padding: '16px 20px',
-      backgroundColor: 'var(--surface-raised)',
-      borderBottom: '1px solid var(--surface-border)'
-    }}>
-      {/* Top Bar: User info & Action icons */}
-      <div style={{
+    <header
+      style={{
+        padding: '16px 16px 8px 16px',
         display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: '12px'
-      }}>
+        flexDirection: 'column',
+        gap: '12px'
+      }}
+    >
+      <div
+        style={{
+          height: '40px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '8px'
+        }}
+      >
+        {/* Account & Sync Trigger */}
         <button
           onClick={onOpenAuth}
           style={{
-            display: 'flex',
+            height: '36px',
+            padding: '0 12px 0 8px',
+            borderRadius: 'var(--radius-control)',
+            backgroundColor: 'var(--bg-card)',
+            border: '1px solid var(--border-hairline)',
+            display: 'inline-flex',
             alignItems: 'center',
             gap: '8px',
-            background: 'none',
-            color: 'var(--text-secondary)',
-            padding: 0
+            maxWidth: '220px'
           }}
+          title={isSignedIn ? `Signed in as ${user?.email}` : 'Sign in with Google or Email'}
         >
-          {user && !user.isAnonymous ? (
-            <UserCheck size={18} color="oklch(68% 0.18 145)" />
+          {isSignedIn && user?.photoURL ? (
+            <img
+              src={user.photoURL}
+              alt=""
+              style={{
+                width: '20px',
+                height: '20px',
+                borderRadius: '6px',
+                objectFit: 'cover'
+              }}
+            />
           ) : (
-            <UserX size={18} color="oklch(72% 0.015 260)" />
+            <UserIcon size={16} strokeWidth={1.5} color="var(--text-secondary)" />
           )}
-          <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600 }}>
-            {user ? (user.email ? user.email.split('@')[0] : 'Guest User') : 'Local Mode'}
+          <span
+            style={{
+              fontSize: 'var(--text-xs)',
+              fontWeight: 500,
+              color: 'var(--text-primary)',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap'
+            }}
+          >
+            {accountLabel}
           </span>
-          <span style={{
-            fontSize: '10px',
-            padding: '2px 6px',
-            borderRadius: '999px',
-            backgroundColor: user ? 'oklch(24% 0.06 145)' : 'oklch(22% 0.015 260)',
-            color: user ? 'oklch(68% 0.18 145)' : 'var(--text-muted)'
-          }}>
-            {user ? 'Firebase Synced' : 'Guest'}
-          </span>
+          <span
+            style={{
+              width: '6px',
+              height: '6px',
+              borderRadius: '999px',
+              backgroundColor: statusDotColor,
+              flexShrink: 0
+            }}
+            aria-label={`Sync status: ${syncStatus}`}
+          />
         </button>
 
-        <div style={{ display: 'flex', gap: '8px' }}>
+        {/* Quiet Action Icons */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <button
-            onClick={handleTestNotification}
+            onClick={onOpenBriefing}
             className="btn-icon"
-            title="Test Push Notification (Fires in 5s)"
-            style={{ width: '36px', height: '36px', color: testSent ? 'var(--color-success)' : 'var(--text-secondary)' }}
+            title="Daily 7:00 AM briefing"
+            aria-label="Daily 7:00 AM briefing"
+            style={{
+              color: morningBriefing.enabled ? 'var(--text-primary)' : 'var(--text-muted)'
+            }}
           >
-            <Bell size={16} />
+            <Bell size={16} strokeWidth={1.5} />
           </button>
+
+          <button
+            onClick={onOpenWidgets}
+            className="btn-icon"
+            title="Android home widgets"
+            aria-label="Android home widgets"
+          >
+            <LayoutGrid size={16} strokeWidth={1.5} />
+          </button>
+
           <button
             onClick={onOpenHistory}
             className="btn-icon"
-            title="Score History Ledger"
-            style={{ width: '36px', height: '36px' }}
+            title="Score history"
+            aria-label="Score history"
           >
-            <History size={16} />
-          </button>
-          <button
-            onClick={onOpenNewTask}
-            className="btn-primary"
-            style={{ padding: '8px 14px', fontSize: 'var(--font-size-xs)' }}
-          >
-            <PlusCircle size={15} />
-            <span>New Task</span>
+            <History size={16} strokeWidth={1.5} />
           </button>
         </div>
       </div>
 
-      {/* Main Score & Tier Display */}
-      <div style={{
-        display: 'flex',
-        alignItems: 'baseline',
-        justifyContent: 'space-between'
-      }}>
-        <div>
-          <div style={{
-            fontSize: 'var(--font-size-xs)',
-            textTransform: 'uppercase',
-            letterSpacing: '0.08em',
-            color: 'var(--text-muted)',
-            fontWeight: 600,
-            marginBottom: '2px'
-          }}>
-            Discipline Score
-          </div>
-          <div style={{
-            display: 'flex',
-            alignItems: 'baseline',
-            gap: '10px'
-          }}>
-            <span style={{
-              fontSize: 'var(--font-size-2xl)',
-              fontWeight: 700,
-              letterSpacing: '-0.03em',
-              color: profile.score >= 100 ? 'var(--text-primary)' : 'var(--color-penalty)'
-            }}>
-              {profile.score}
-            </span>
-            <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
-              PTS
-            </span>
-          </div>
-        </div>
-
-        <div style={{ textAlign: 'right' }}>
-          <span className={`badge ${tierInfo.colorClass}`}>
-            <Shield size={12} />
-            {tierInfo.tier}
-          </span>
-          <div style={{
-            fontSize: 'var(--font-size-xs)',
-            color: 'var(--text-muted)',
-            marginTop: '4px'
-          }}>
-            {profile.tasksCompleted} Done • {profile.tasksMissed} Missed
-          </div>
-        </div>
-      </div>
-
-      {/* Animated Score Alert Pill */}
-      {testSent && (
-        <div style={{
-          marginTop: '12px',
-          padding: '8px 12px',
-          borderRadius: 'var(--radius-sm)',
-          backgroundColor: 'var(--brand-subtle)',
-          color: 'var(--brand-primary)',
-          border: '1px solid var(--brand-border)',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          fontSize: 'var(--font-size-xs)',
-          fontWeight: 600
-        }}>
-          <Bell size={14} />
-          <span>Notification scheduled! Check your notification bar in 5s.</span>
-        </div>
-      )}
+      {/* Quiet Toast Feedback */}
       {scoreNotification && (
-        <div style={{
-          marginTop: '12px',
-          padding: '8px 12px',
-          borderRadius: 'var(--radius-sm)',
-          backgroundColor: scoreNotification.delta > 0
-            ? 'var(--color-success-subtle)'
-            : 'var(--color-penalty-subtle)',
-          color: scoreNotification.delta > 0
-            ? 'var(--color-success)'
-            : 'var(--color-penalty)',
-          border: `1px solid ${scoreNotification.delta > 0 ? 'oklch(40% 0.1 145)' : 'oklch(40% 0.12 25)'}`,
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          fontSize: 'var(--font-size-xs)',
-          fontWeight: 600,
-          animation: 'fadeIn 0.2s ease-out'
-        }}>
-          <Flame size={14} />
+        <div
+          style={{
+            padding: '8px 12px',
+            borderRadius: 'var(--radius-control)',
+            backgroundColor:
+              scoreNotification.delta > 0
+                ? 'var(--positive-soft)'
+                : scoreNotification.delta < 0
+                ? 'var(--negative-soft)'
+                : 'var(--bg-raised)',
+            border: `1px solid ${
+              scoreNotification.delta > 0
+                ? 'rgba(76, 195, 138, 0.24)'
+                : scoreNotification.delta < 0
+                ? 'rgba(229, 72, 77, 0.24)'
+                : 'var(--border-hairline)'
+            }`,
+            color:
+              scoreNotification.delta > 0
+                ? 'var(--positive)'
+                : scoreNotification.delta < 0
+                ? 'var(--negative)'
+                : 'var(--text-primary)',
+            fontSize: 'var(--text-xs)',
+            fontWeight: 500,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between'
+          }}
+        >
           <span>{scoreNotification.text}</span>
+          {scoreNotification.delta !== 0 && (
+            <span className="mono">
+              {scoreNotification.delta > 0 ? `+${scoreNotification.delta}` : scoreNotification.delta}
+            </span>
+          )}
         </div>
       )}
     </header>

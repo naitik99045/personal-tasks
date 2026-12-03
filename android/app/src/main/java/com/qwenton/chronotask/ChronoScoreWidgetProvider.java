@@ -6,7 +6,10 @@ import android.appwidget.AppWidgetProvider;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.widget.RemoteViews;
+
+import org.json.JSONArray;
 
 public class ChronoScoreWidgetProvider extends AppWidgetProvider {
 
@@ -19,37 +22,46 @@ public class ChronoScoreWidgetProvider extends AppWidgetProvider {
         String tier = prefs.getString("tier", "Punctual");
         int completed = prefs.getInt("tasksCompleted", 0);
         int missed = prefs.getInt("tasksMissed", 0);
+        String tasksJson = prefs.getString("allPendingTasksJson", prefs.getString("tasksJson", "[]"));
+
+        int pendingCount = 0;
+        try {
+            pendingCount = new JSONArray(tasksJson).length();
+        } catch (Exception ignored) {
+        }
+
+        int piFlags = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+            ? PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+            : PendingIntent.FLAG_UPDATE_CURRENT;
 
         for (int appWidgetId : appWidgetIds) {
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_score_glance);
 
-            // Update text views
             views.setTextViewText(R.id.widget_score_value, String.valueOf(score));
             views.setTextViewText(R.id.widget_score_tier, tier);
-            views.setTextViewText(R.id.widget_score_stats, completed + " Done • " + missed + " Missed");
+            views.setTextViewText(
+                R.id.widget_score_stats,
+                pendingCount + " pending · " + completed + " done · " + missed + " missed"
+            );
 
-            // Dynamic color tint for score
-            if (score >= 100) {
-                views.setTextColor(R.id.widget_score_value, 0xFFF1F5F9); // Light glare-free white
-                views.setTextColor(R.id.widget_score_tier, 0xFF3B82F6); // Brand primary blue
+            if (score >= 150) {
+                views.setTextColor(R.id.widget_score_value, 0xFFEDEDED);
+                views.setTextColor(R.id.widget_score_tier, 0xFF4CC38A);
+            } else if (score >= 100) {
+                views.setTextColor(R.id.widget_score_value, 0xFFEDEDED);
+                views.setTextColor(R.id.widget_score_tier, 0xFF6392F2);
             } else if (score >= 50) {
-                views.setTextColor(R.id.widget_score_value, 0xFFF59E0B); // Amber warning
-                views.setTextColor(R.id.widget_score_tier, 0xFFF59E0B);
+                views.setTextColor(R.id.widget_score_value, 0xFFE0A24B);
+                views.setTextColor(R.id.widget_score_tier, 0xFFE0A24B);
             } else {
-                views.setTextColor(R.id.widget_score_value, 0xFFEF4444); // Red penalty
-                views.setTextColor(R.id.widget_score_tier, 0xFFEF4444);
+                views.setTextColor(R.id.widget_score_value, 0xFFE5484D);
+                views.setTextColor(R.id.widget_score_tier, 0xFFE5484D);
             }
 
-            // Click root -> Open App
             Intent intent = new Intent(context, MainActivity.class);
             intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             intent.putExtra("navigate", "score");
-            PendingIntent pendingIntent = PendingIntent.getActivity(
-                context,
-                0,
-                intent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-            );
+            PendingIntent pendingIntent = PendingIntent.getActivity(context, 100, intent, piFlags);
             views.setOnClickPendingIntent(R.id.widget_score_root, pendingIntent);
 
             appWidgetManager.updateAppWidget(appWidgetId, views);

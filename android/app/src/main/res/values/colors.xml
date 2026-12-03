@@ -1,15 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- qwenton-ui Solid OKLCH equivalents -->
-    <color name="widget_bg_base">#161726</color>
-    <color name="widget_bg_card">#202236</color>
-    <color name="widget_border">#2C304B</color>
-    <color name="widget_brand_primary">#3B82F6</color>
-    <color name="widget_brand_badge">#1E293B</color>
-    <color name="widget_text_primary">#F1F5F9</color>
-    <color name="widget_text_secondary">#94A3B8</color>
-    <color name="widget_text_muted">#64748B</color>
-    <color name="widget_success">#10B981</color>
-    <color name="widget_penalty">#EF4444</color>
-    <color name="widget_warning">#F59E0B</color>
+    <!-- Unslop Graphite Neutral Ramp & Calm Accent -->
+    <color name="widget_bg_base">#141415</color>
+    <color name="widget_bg_card">#19191B</color>
+    <color name="widget_bg_raised">#232325</color>
+    <color name="widget_border">#14EDEDED</color>
+    <color name="widget_brand_primary">#6392F2</color>
+    <color name="widget_brand_badge">#232325</color>
+    <color name="widget_text_primary">#EDEDED</color>
+    <color name="widget_text_secondary">#A1A1A6</color>
+    <color name="widget_text_muted">#85858B</color>
+    <color name="widget_btn_light">#EDEDED</color>
+    <color name="widget_btn_light_text">#141415</color>
+    <color name="widget_success">#4CC38A</color>
+    <color name="widget_penalty">#E5484D</color>
+    <color name="widget_warning">#E0A24B</color>
 </resources>

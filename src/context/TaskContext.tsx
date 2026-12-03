@@ -1,9 +1,20 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import type { Task, ScoreLog, UserProfile, TaskPriority, Sprint, SprintReport, TaskSubmission } from '../types';
+import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
+import type {
+  Task,
+  ScoreLog,
+  UserProfile,
+  TaskPriority,
+  Sprint,
+  SprintReport,
+  TaskSubmission,
+  MorningBriefingConfig
+} from '../types';
 import {
   auth,
+  handlePendingRedirectSignIn,
   ensureUserProfile,
-  updateUserScore,
+  loadUserCloudData,
+  saveUserProfileToCloud,
   saveTaskToCloud,
   deleteTaskFromCloud,
   logScoreChangeToCloud,
@@ -23,7 +34,12 @@ import {
   scheduleSprintDeadlineAlarm,
   cancelSprintDeadlineAlarm
 } from '../services/notifications';
-import { syncWidgetSnapshot } from '../services/widgetBridge';
+import {
+  syncWidgetSnapshot,
+  getMorningBriefingConfig,
+  setMorningBriefingConfig,
+  previewMorningBriefingNotification
+} from '../services/widgetBridge';
 import { onAuthStateChanged, User } from 'firebase/auth';
 
 interface NewTaskInput {
@@ -33,6 +49,8 @@ interface NewTaskInput {
   deadlineDate: Date;
 }
 
+export type SyncStatus = 'local' | 'syncing' | 'synced' | 'error';
+
 interface TaskContextType {
   user: User | null;
   profile: UserProfile;
@@ -41,6 +59,10 @@ interface TaskContextType {
   activeSprint: Sprint | null;
   sprintReports: SprintReport[];
   isLoading: boolean;
+  syncStatus: SyncStatus;
+  syncError: string | null;
+  lastSyncedAt: string | null;
+  morningBriefing: MorningBriefingConfig;
   scoreNotification: { delta: number; text: string; id: number } | null;
   isSprintReportModalOpen: boolean;
   setIsSprintReportModalOpen: (open: boolean) => void;
@@ -48,13 +70,19 @@ interface TaskContextType {
   setTaskToEnd: (task: Task | null) => void;
   addTask: (title: string, notes: string, priority: TaskPriority, deadlineDate: Date) => Promise<void>;
   addMultipleTasks: (tasksList: NewTaskInput[]) => Promise<void>;
-  completeTaskWithSubmission: (taskId: string, submission: { deliverableSummary: string; outputUrl?: string; reflectionNotes?: string }) => Promise<void>;
+  completeTaskWithSubmission: (
+    taskId: string,
+    submission: { deliverableSummary: string; outputUrl?: string; reflectionNotes?: string }
+  ) => Promise<void>;
   deleteTask: (taskId: string) => Promise<void>;
   updateNotes: (taskId: string, notes: string) => Promise<void>;
   resetScoreToBaseline: () => Promise<void>;
   startSprint: (durationDays: number, name?: string) => Promise<void>;
   cancelSprint: () => Promise<void>;
   submitSprintReport: (userNotes: string) => Promise<void>;
+  updateMorningBriefing: (config: MorningBriefingConfig) => Promise<void>;
+  sendMorningBriefingPreview: () => Promise<{ ok: boolean; title: string; body: string }>;
+  syncNow: () => Promise<void>;
   signInGoogle: () => Promise<void>;
   signInEmail: (email: string, pass: string) => Promise<void>;
   signUpEmail: (email: string, pass: string) => Promise<void>;
@@ -64,261 +92,402 @@ interface TaskContextType {
 
 const TaskContext = createContext<TaskContextType | undefined>(undefined);
 
-const LOCAL_STORAGE_KEY_TASKS = 'chronotask_tasks_v2';
-const LOCAL_STORAGE_KEY_LOGS = 'chronotask_logs_v2';
-const LOCAL_STORAGE_KEY_PROFILE = 'chronotask_profile_v2';
-const LOCAL_STORAGE_KEY_SPRINT = 'chronotask_sprint_v2';
-const LOCAL_STORAGE_KEY_REPORTS = 'chronotask_reports_v2';
+function storageKey(uid: string, suffix: string): string {
+  return `chronotask_${uid}_${suffix}`;
+}
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) return JSON.parse(raw) as T;
+  } catch {
+    // Ignore parse error
+  }
+  return fallback;
+}
+
+function writeJson(key: string, value: unknown): void {
+  try {
+    if (value === null) {
+      localStorage.removeItem(key);
+    } else {
+      localStorage.setItem(key, JSON.stringify(value));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function createStarterProfile(uid = 'guest_local'): UserProfile {
+  return {
+    uid,
+    email: null,
+    displayName: 'Guest',
+    photoURL: null,
+    isAnonymous: true,
+    score: 100,
+    tasksCompleted: 0,
+    tasksMissed: 0,
+    createdAt: new Date().toISOString()
+  };
+}
+
+function createStarterTasks(): Task[] {
+  const initialDeadline = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  return [
+    {
+      id: 'task-starter-1',
+      title: 'Plan today’s first task',
+      notes: 'Add a task with a timer to earn +10 pts on completion. Missed timers deduct 20 pts.',
+      priority: 'medium',
+      deadline: initialDeadline,
+      createdAt: new Date().toISOString(),
+      status: 'active',
+      penaltyApplied: false,
+      rewardApplied: false
+    }
+  ];
+}
+
+function createStarterLogs(): ScoreLog[] {
+  return [
+    {
+      id: 'init-log-0',
+      delta: 100,
+      reason: 'Starting baseline',
+      taskId: 'system',
+      taskTitle: 'Account initialized',
+      scoreAfter: 100,
+      timestamp: new Date().toISOString()
+    }
+  ];
+}
 
 export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [syncStatus, setSyncStatus] = useState<SyncStatus>('local');
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [isSprintReportModalOpen, setIsSprintReportModalOpen] = useState(false);
   const [taskToEnd, setTaskToEnd] = useState<Task | null>(null);
-
-  // Default User Profile with Baseline Score 100
-  const [profile, setProfile] = useState<UserProfile>(() => {
-    const saved = localStorage.getItem(LOCAL_STORAGE_KEY_PROFILE);
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-    return {
-      uid: 'guest_local',
-      email: null,
-      displayName: 'Chrono Operative',
-      photoURL: null,
-      isAnonymous: true,
-      score: 100, // PRD Baseline: 100 Points
-      tasksCompleted: 0,
-      tasksMissed: 0,
-      createdAt: new Date().toISOString()
-    };
+  const [morningBriefing, setMorningBriefing] = useState<MorningBriefingConfig>({
+    enabled: true,
+    hour: 7,
+    minute: 0
   });
 
-  const [tasks, setTasks] = useState<Task[]>(() => {
-    const saved = localStorage.getItem(LOCAL_STORAGE_KEY_TASKS);
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-    const initialDeadline = new Date(Date.now() + 45 * 60 * 1000).toISOString();
-    return [
-      {
-        id: 'task-starter-1',
-        title: 'Review System Features & Multi-Tasking',
-        notes: '- Baseline Score: 100 Points\n- Multi-Tasks: Add single or batch tasks\n- Task End Responses: Submit deliverables and proof\n- Google & Email Auth: Real-time cloud sync',
-        priority: 'high',
-        deadline: initialDeadline,
-        createdAt: new Date().toISOString(),
-        status: 'active',
-        penaltyApplied: false,
-        rewardApplied: false
-      }
-    ];
-  });
+  const [profile, setProfile] = useState<UserProfile>(() =>
+    readJson(storageKey('guest_local', 'profile'), createStarterProfile('guest_local'))
+  );
+  const [tasks, setTasks] = useState<Task[]>(() =>
+    readJson(storageKey('guest_local', 'tasks'), createStarterTasks())
+  );
+  const [scoreLogs, setScoreLogs] = useState<ScoreLog[]>(() =>
+    readJson(storageKey('guest_local', 'logs'), createStarterLogs())
+  );
+  const [activeSprint, setActiveSprint] = useState<Sprint | null>(() =>
+    readJson<Sprint | null>(storageKey('guest_local', 'sprint'), null)
+  );
+  const [sprintReports, setSprintReports] = useState<SprintReport[]>(() =>
+    readJson<SprintReport[]>(storageKey('guest_local', 'reports'), [])
+  );
+  const [scoreNotification, setScoreNotification] = useState<{
+    delta: number;
+    text: string;
+    id: number;
+  } | null>(null);
 
-  const [scoreLogs, setScoreLogs] = useState<ScoreLog[]>(() => {
-    const saved = localStorage.getItem(LOCAL_STORAGE_KEY_LOGS);
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-    return [
-      {
-        id: 'init-log-0',
-        delta: 100,
-        reason: 'Initial Baseline Score',
-        taskId: 'system',
-        taskTitle: 'System Account Activation',
-        scoreAfter: 100,
-        timestamp: new Date().toISOString()
-      }
-    ];
-  });
-
-  const [activeSprint, setActiveSprint] = useState<Sprint | null>(() => {
-    const saved = localStorage.getItem(LOCAL_STORAGE_KEY_SPRINT);
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-    const now = new Date();
-    const end = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
-    return {
-      id: 'sprint-init-3d',
-      name: '3-Day Discipline Sprint',
-      durationDays: 3,
-      startDate: now.toISOString(),
-      endDate: end.toISOString(),
-      status: 'active',
-      startCompletedCount: 0,
-      startMissedCount: 0,
-      startScore: 100
-    };
-  });
-
-  const [sprintReports, setSprintReports] = useState<SprintReport[]>(() => {
-    const saved = localStorage.getItem(LOCAL_STORAGE_KEY_REPORTS);
-    if (saved) {
-      try { return JSON.parse(saved); } catch {}
-    }
-    return [];
-  });
-
-  const [scoreNotification, setScoreNotification] = useState<{ delta: number; text: string; id: number } | null>(null);
-
-  // Persistence to local storage
-  useEffect(() => {
-    localStorage.setItem(LOCAL_STORAGE_KEY_TASKS, JSON.stringify(tasks));
-  }, [tasks]);
+  // Refs for atomic interval checks and async syncs
+  const userRef = useRef<User | null>(user);
+  const profileRef = useRef<UserProfile>(profile);
+  const tasksRef = useRef<Task[]>(tasks);
+  const logsRef = useRef<ScoreLog[]>(scoreLogs);
+  const sprintRef = useRef<Sprint | null>(activeSprint);
+  const activeUidRef = useRef<string>('guest_local');
 
   useEffect(() => {
-    localStorage.setItem(LOCAL_STORAGE_KEY_LOGS, JSON.stringify(scoreLogs));
-  }, [scoreLogs]);
-
+    userRef.current = user;
+  }, [user]);
   useEffect(() => {
-    localStorage.setItem(LOCAL_STORAGE_KEY_PROFILE, JSON.stringify(profile));
+    profileRef.current = profile;
+    writeJson(storageKey(activeUidRef.current, 'profile'), profile);
   }, [profile]);
-
   useEffect(() => {
-    if (activeSprint) {
-      localStorage.setItem(LOCAL_STORAGE_KEY_SPRINT, JSON.stringify(activeSprint));
-    } else {
-      localStorage.removeItem(LOCAL_STORAGE_KEY_SPRINT);
-    }
+    tasksRef.current = tasks;
+    writeJson(storageKey(activeUidRef.current, 'tasks'), tasks);
+  }, [tasks]);
+  useEffect(() => {
+    logsRef.current = scoreLogs;
+    writeJson(storageKey(activeUidRef.current, 'logs'), scoreLogs);
+  }, [scoreLogs]);
+  useEffect(() => {
+    sprintRef.current = activeSprint;
+    writeJson(storageKey(activeUidRef.current, 'sprint'), activeSprint);
   }, [activeSprint]);
-
   useEffect(() => {
-    localStorage.setItem(LOCAL_STORAGE_KEY_REPORTS, JSON.stringify(sprintReports));
+    writeJson(storageKey(activeUidRef.current, 'reports'), sprintReports);
   }, [sprintReports]);
 
-  // Synchronize live snapshot to Android Home Screen Widgets
+  // Sync live snapshot to Android Home Screen Widgets whenever data changes
   useEffect(() => {
     syncWidgetSnapshot(profile, tasks, activeSprint);
   }, [profile, tasks, activeSprint]);
 
-  // Firebase Auth State Observer
+  // Load saved morning briefing preference on startup
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+    getMorningBriefingConfig().then(cfg => setMorningBriefing(cfg));
+  }, []);
+
+  const showNotice = useCallback((delta: number, text: string) => {
+    setScoreNotification({ delta, text, id: Date.now() });
+    setTimeout(() => {
+      setScoreNotification(prev => (prev && prev.text === text ? null : prev));
+    }, 3500);
+  }, []);
+
+  const persistProfileCloud = useCallback(async (nextProfile: UserProfile) => {
+    const fbUser = userRef.current;
+    if (!fbUser) return;
+    setSyncStatus('syncing');
+    const res = await saveUserProfileToCloud(nextProfile);
+    if (res.ok) {
+      setSyncStatus('synced');
+      setSyncError(null);
+      setLastSyncedAt(new Date().toISOString());
+    } else {
+      setSyncStatus('error');
+      setSyncError(res.error || 'Could not save score to Firebase');
+    }
+  }, []);
+
+  const hydrateForSignedInUser = useCallback(async (fbUser: User) => {
+    setSyncStatus('syncing');
+    setSyncError(null);
+
+    const uid = fbUser.uid;
+    activeUidRef.current = uid;
+
+    // Load cached data for this specific UID first for instant UI
+    const cachedProfile = readJson<UserProfile | null>(storageKey(uid, 'profile'), null);
+    const cachedTasks = readJson<Task[] | null>(storageKey(uid, 'tasks'), null);
+    const cachedLogs = readJson<ScoreLog[] | null>(storageKey(uid, 'logs'), null);
+    const cachedSprint = readJson<Sprint | null>(storageKey(uid, 'sprint'), null);
+    const cachedReports = readJson<SprintReport[] | null>(storageKey(uid, 'reports'), null);
+
+    if (cachedProfile) setProfile(cachedProfile);
+    if (cachedTasks) setTasks(cachedTasks);
+    if (cachedLogs) setScoreLogs(cachedLogs);
+    if (cachedSprint !== null) setActiveSprint(cachedSprint);
+    if (cachedReports) setSprintReports(cachedReports);
+
+    // Fetch authoritative cloud state from Firestore
+    const profileRes = await ensureUserProfile(fbUser);
+    const cloudData = await loadUserCloudData(uid);
+
+    if (profileRes.synced && cloudData.synced) {
+      let nextProfile = profileRes.profile;
+      let nextTasks = cloudData.tasks;
+      let nextLogs = cloudData.scoreLogs;
+      let nextSprint = cloudData.activeSprint;
+      const nextReports = cloudData.sprintReports;
+
+      // If brand new account and user had created real tasks in guest mode, migrate them
+      if (profileRes.isNewUser) {
+        const guestTasks = readJson<Task[]>(storageKey('guest_local', 'tasks'), []).filter(
+          t => t.id !== 'task-starter-1'
+        );
+        const guestProfile = readJson<UserProfile | null>(storageKey('guest_local', 'profile'), null);
+
+        if (guestTasks.length > 0 && nextTasks.length === 0) {
+          nextTasks = guestTasks;
+          for (const t of guestTasks) {
+            await saveTaskToCloud(uid, t);
+          }
+          if (guestProfile) {
+            nextProfile = {
+              ...nextProfile,
+              score: guestProfile.score,
+              tasksCompleted: guestProfile.tasksCompleted,
+              tasksMissed: guestProfile.tasksMissed
+            };
+            await saveUserProfileToCloud(nextProfile);
+          }
+        } else if (nextTasks.length === 0) {
+          nextTasks = createStarterTasks();
+          await saveTaskToCloud(uid, nextTasks[0]);
+        }
+
+        if (nextLogs.length === 0) {
+          nextLogs = createStarterLogs();
+          await logScoreChangeToCloud(uid, nextLogs[0]);
+        }
+      } else {
+        // Existing cloud user: preserve starter log display if history empty
+        if (nextLogs.length === 0) {
+          nextLogs = [
+            {
+              id: 'init-log-0',
+              delta: nextProfile.score,
+              reason: 'Account score synced',
+              taskId: 'system',
+              taskTitle: nextProfile.email || nextProfile.displayName,
+              scoreAfter: nextProfile.score,
+              timestamp: nextProfile.createdAt || new Date().toISOString()
+            }
+          ];
+        }
+      }
+
+      setProfile(nextProfile);
+      setTasks(nextTasks);
+      setScoreLogs(nextLogs);
+      setActiveSprint(nextSprint);
+      setSprintReports(nextReports);
+
+      setSyncStatus('synced');
+      setSyncError(null);
+      setLastSyncedAt(new Date().toISOString());
+    } else {
+      // Fallback if offline
+      setProfile(cachedProfile || profileRes.profile);
+      setSyncStatus('error');
+      setSyncError(profileRes.error || cloudData.error || 'Offline: using local cache');
+    }
+  }, []);
+
+  // Firebase Auth Observer
+  useEffect(() => {
+    let mounted = true;
+    handlePendingRedirectSignIn().catch(() => null);
+
+    const unsubscribe = onAuthStateChanged(auth, async fbUser => {
+      if (!mounted) return;
       setIsLoading(true);
       if (fbUser) {
         setUser(fbUser);
-        try {
-          const userProf = await ensureUserProfile(fbUser);
-          setProfile(prev => ({
-            ...prev,
-            uid: fbUser.uid,
-            email: fbUser.email,
-            displayName: fbUser.displayName || (fbUser.isAnonymous ? 'Guest Operative' : 'Chrono Pioneer'),
-            photoURL: fbUser.photoURL || null,
-            isAnonymous: fbUser.isAnonymous,
-            score: userProf.score ?? prev.score
-          }));
-        } catch (e) {
-          console.warn('Profile fetch fallback:', e);
-        }
+        userRef.current = fbUser;
+        await hydrateForSignedInUser(fbUser);
       } else {
         setUser(null);
+        userRef.current = null;
+        activeUidRef.current = 'guest_local';
+        setProfile(readJson(storageKey('guest_local', 'profile'), createStarterProfile('guest_local')));
+        setTasks(readJson(storageKey('guest_local', 'tasks'), createStarterTasks()));
+        setScoreLogs(readJson(storageKey('guest_local', 'logs'), createStarterLogs()));
+        setActiveSprint(readJson<Sprint | null>(storageKey('guest_local', 'sprint'), null));
+        setSprintReports(readJson<SprintReport[]>(storageKey('guest_local', 'reports'), []));
+        setSyncStatus('local');
+        setSyncError(null);
       }
-      setIsLoading(false);
+      if (mounted) setIsLoading(false);
     });
 
-    return () => unsubscribe();
-  }, []);
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, [hydrateForSignedInUser]);
 
-  const showScorePopup = (delta: number, text: string) => {
-    setScoreNotification({ delta, text, id: Date.now() });
-    setTimeout(() => {
-      setScoreNotification(null);
-    }, 3500);
-  };
-
-  // Real-Time Interval Watcher: Deadlines & Multi-Day Sprint Timers
+  // Real-time 1s deadline & sprint watcher (pure ref reads, no side effects in updaters)
   useEffect(() => {
     const interval = setInterval(() => {
       const now = Date.now();
+      const currentSprint = sprintRef.current;
 
-      // Check Multi-Day Sprint Expiration (3, 4, 5 days)
-      if (activeSprint && activeSprint.status === 'active') {
-        const sprintEnd = new Date(activeSprint.endDate).getTime();
+      if (currentSprint && currentSprint.status === 'active') {
+        const sprintEnd = new Date(currentSprint.endDate).getTime();
         if (sprintEnd <= now) {
-          setActiveSprint(prev => prev ? { ...prev, status: 'ended' } : null);
+          const endedSprint: Sprint = { ...currentSprint, status: 'ended' };
+          setActiveSprint(endedSprint);
           setIsSprintReportModalOpen(true);
           playChime('penalty');
           triggerHaptic('penalty');
-          showScorePopup(0, `⏰ Your ${activeSprint.durationDays}-Day Sprint ended! Submit report now.`);
+          showNotice(0, `${currentSprint.durationDays}-day sprint ended. Submit your report.`);
+          if (userRef.current) {
+            saveSprintStateToCloud(userRef.current.uid, endedSprint);
+          }
         }
       }
 
-      // Check Task Timers (-20 penalty if expired)
-      setTasks(currentTasks => {
-        let stateChanged = false;
-        let scorePenaltySum = 0;
+      const currentTasks = tasksRef.current;
+      const expiredTasks = currentTasks.filter(
+        t => t.status === 'active' && !t.penaltyApplied && new Date(t.deadline).getTime() <= now
+      );
+
+      if (expiredTasks.length > 0) {
+        const expiredIds = new Set(expiredTasks.map(t => t.id));
+        const currentProfile = profileRef.current;
+        let runningScore = currentProfile.score;
         const newLogs: ScoreLog[] = [];
 
         const updatedTasks = currentTasks.map(task => {
-          if (task.status === 'active' && !task.penaltyApplied) {
-            const deadlineTime = new Date(task.deadline).getTime();
-            if (deadlineTime <= now) {
-              stateChanged = true;
-              scorePenaltySum += 20;
-
-              const log: ScoreLog = {
-                id: `log-penalty-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-                delta: -20,
-                reason: 'Missed Task Deadline',
-                taskId: task.id,
-                taskTitle: task.title,
-                scoreAfter: Math.max(0, profile.score - scorePenaltySum),
-                timestamp: new Date().toISOString()
-              };
-              newLogs.push(log);
-
-              playChime('penalty');
-              triggerHaptic('penalty');
-
-              return {
-                ...task,
-                status: 'missed' as const,
-                penaltyApplied: true
-              };
-            }
+          if (expiredIds.has(task.id)) {
+            runningScore = Math.max(0, runningScore - 20);
+            const log: ScoreLog = {
+              id: `log-penalty-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              delta: -20,
+              reason: 'Missed task timer',
+              taskId: task.id,
+              taskTitle: task.title,
+              scoreAfter: runningScore,
+              timestamp: new Date().toISOString()
+            };
+            newLogs.push(log);
+            return {
+              ...task,
+              status: 'missed' as const,
+              penaltyApplied: true
+            };
           }
           return task;
         });
 
-        if (stateChanged) {
-          const newScore = Math.max(0, profile.score - scorePenaltySum);
-          setProfile(prev => {
-            const next = {
-              ...prev,
-              score: newScore,
-              tasksMissed: prev.tasksMissed + newLogs.length
-            };
-            if (user) {
-              updateUserScore(user.uid, newScore, 0, next.tasksMissed);
-            }
-            return next;
+        const nextProfile: UserProfile = {
+          ...currentProfile,
+          score: runningScore,
+          tasksMissed: currentProfile.tasksMissed + expiredTasks.length,
+          updatedAt: new Date().toISOString()
+        };
+
+        setTasks(updatedTasks);
+        setProfile(nextProfile);
+        setScoreLogs(prev => [...newLogs, ...prev]);
+
+        playChime('penalty');
+        triggerHaptic('penalty');
+        showNotice(
+          -20 * expiredTasks.length,
+          expiredTasks.length === 1
+            ? `Timer missed: -20 pts`
+            : `${expiredTasks.length} timers missed: -${20 * expiredTasks.length} pts`
+        );
+
+        const fbUser = userRef.current;
+        if (fbUser) {
+          persistProfileCloud(nextProfile);
+          expiredTasks.forEach(t => {
+            saveTaskToCloud(fbUser.uid, { ...t, status: 'missed', penaltyApplied: true });
           });
-
-          setScoreLogs(prevLogs => [...newLogs, ...prevLogs]);
-          showScorePopup(-20, `Deadline missed: -20 pts penalty!`);
-
           newLogs.forEach(log => {
-            if (user) logScoreChangeToCloud(user.uid, log);
+            logScoreChangeToCloud(fbUser.uid, log);
           });
-
-          return updatedTasks;
         }
-
-        return currentTasks;
-      });
+      }
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [profile.score, activeSprint, user]);
+  }, [persistProfileCloud, showNotice]);
 
-  // Action: Add Single Task
-  const addTask = async (title: string, notes: string, priority: TaskPriority, deadlineDate: Date) => {
+  // Add Single Task
+  const addTask = async (
+    title: string,
+    notes: string,
+    priority: TaskPriority,
+    deadlineDate: Date
+  ) => {
     const newTask: Task = {
-      id: `task-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
+      id: `task-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title: title.trim(),
       notes: notes.trim(),
       priority,
@@ -332,17 +501,18 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setTasks(prev => [newTask, ...prev]);
     await scheduleTaskDeadlineAlarm(newTask);
 
-    if (user) {
-      await saveTaskToCloud(user.uid, newTask);
+    if (userRef.current) {
+      await saveTaskToCloud(userRef.current.uid, newTask);
+      setLastSyncedAt(new Date().toISOString());
     }
   };
 
-  // Action: Add Multi Tasks (Batch Deployment)
+  // Add Multiple Tasks
   const addMultipleTasks = async (tasksList: NewTaskInput[]) => {
     if (!tasksList.length) return;
 
     const createdTasks: Task[] = tasksList.map((input, idx) => ({
-      id: `task-${Date.now()}-${idx}-${Math.random().toString(36).substr(2, 4)}`,
+      id: `task-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`,
       title: input.title.trim(),
       notes: (input.notes || '').trim(),
       priority: input.priority,
@@ -354,171 +524,175 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }));
 
     setTasks(prev => [...createdTasks, ...prev]);
+    showNotice(0, `Added ${createdTasks.length} tasks`);
 
     for (const task of createdTasks) {
       await scheduleTaskDeadlineAlarm(task);
-      if (user) {
-        await saveTaskToCloud(user.uid, task);
+      if (userRef.current) {
+        await saveTaskToCloud(userRef.current.uid, task);
       }
     }
-
-    showScorePopup(0, `🚀 ${createdTasks.length} Tasks armed simultaneously!`);
+    if (userRef.current) {
+      setLastSyncedAt(new Date().toISOString());
+    }
   };
 
-  // Action: Complete Task with Deliverable Submission
+  // Complete Task with Proof-of-Work Deliverable Submission (+10 pts if on time)
   const completeTaskWithSubmission = async (
     taskId: string,
     submissionData: { deliverableSummary: string; outputUrl?: string; reflectionNotes?: string }
   ) => {
-    const target = tasks.find(t => t.id === taskId);
+    const target = tasksRef.current.find(t => t.id === taskId);
     if (!target || target.status === 'completed') return;
 
     const isOnTime = new Date(target.deadline).getTime() > Date.now();
     const pointsDelta = isOnTime ? 10 : 0;
-    const newScore = profile.score + pointsDelta;
+    const currentProfile = profileRef.current;
+    const newScore = currentProfile.score + pointsDelta;
 
     const submission: TaskSubmission = {
       deliverableSummary: submissionData.deliverableSummary.trim(),
-      outputUrl: submissionData.outputUrl?.trim() || undefined,
-      reflectionNotes: submissionData.reflectionNotes?.trim() || undefined,
-      completedAt: new Date().toISOString()
+      completedAt: new Date().toISOString(),
+      ...(submissionData.outputUrl?.trim() ? { outputUrl: submissionData.outputUrl.trim() } : {}),
+      ...(submissionData.reflectionNotes?.trim()
+        ? { reflectionNotes: submissionData.reflectionNotes.trim() }
+        : {})
     };
 
     const updatedTask: Task = {
       ...target,
-      status: 'completed' as const,
-      rewardApplied: true,
+      status: 'completed',
+      rewardApplied: isOnTime,
       completedAt: submission.completedAt,
       submission
     };
 
-    setTasks(prev => prev.map(t => (t.id === taskId ? updatedTask : t)));
+    const nextProfile: UserProfile = {
+      ...currentProfile,
+      score: newScore,
+      tasksCompleted: currentProfile.tasksCompleted + 1,
+      updatedAt: new Date().toISOString()
+    };
 
-    setProfile(prev => {
-      const next = {
-        ...prev,
-        score: newScore,
-        tasksCompleted: prev.tasksCompleted + 1
-      };
-      if (user) {
-        updateUserScore(user.uid, newScore, next.tasksCompleted, 0);
-      }
-      return next;
-    });
+    setTasks(prev => prev.map(t => (t.id === taskId ? updatedTask : t)));
+    setProfile(nextProfile);
+    setTaskToEnd(null);
+
+    await cancelTaskDeadlineAlarm(taskId);
 
     if (pointsDelta > 0) {
       const log: ScoreLog = {
         id: `log-reward-${Date.now()}`,
         delta: 10,
-        reason: 'Task Finished & Deliverable Submitted',
+        reason: 'Completed on time',
         taskId: target.id,
-        taskTitle: `${target.title}: ${submission.deliverableSummary}`,
+        taskTitle: `${target.title} — ${submission.deliverableSummary}`,
         scoreAfter: newScore,
         timestamp: new Date().toISOString()
       };
-
       setScoreLogs(prev => [log, ...prev]);
       playChime('success');
       triggerHaptic('success');
-      showScorePopup(10, `Deliverable Verified: +10 pts!`);
+      showNotice(10, 'Task completed: +10 pts');
 
-      if (user) {
-        await logScoreChangeToCloud(user.uid, log);
+      if (userRef.current) {
+        await logScoreChangeToCloud(userRef.current.uid, log);
       }
+    } else {
+      playChime('success');
+      triggerHaptic('tap');
+      showNotice(0, 'Task marked complete');
     }
 
-    await cancelTaskDeadlineAlarm(taskId);
-
-    if (user) {
-      await saveTaskToCloud(user.uid, updatedTask);
+    if (userRef.current) {
+      await persistProfileCloud(nextProfile);
+      await saveTaskToCloud(userRef.current.uid, updatedTask);
     }
-
-    setTaskToEnd(null);
   };
 
-  // Action: Delete Task
   const deleteTask = async (taskId: string) => {
     setTasks(prev => prev.filter(t => t.id !== taskId));
     await cancelTaskDeadlineAlarm(taskId);
-    if (user) {
-      await deleteTaskFromCloud(user.uid, taskId);
+    if (userRef.current) {
+      await deleteTaskFromCloud(userRef.current.uid, taskId);
     }
   };
 
-  // Action: Update Notes
   const updateNotes = async (taskId: string, notes: string) => {
-    setTasks(prev =>
-      prev.map(t => (t.id === taskId ? { ...t, notes } : t))
-    );
-    const target = tasks.find(t => t.id === taskId);
-    if (target && user) {
-      await saveTaskToCloud(user.uid, { ...target, notes });
+    const target = tasksRef.current.find(t => t.id === taskId);
+    setTasks(prev => prev.map(t => (t.id === taskId ? { ...t, notes } : t)));
+    if (target && userRef.current) {
+      await saveTaskToCloud(userRef.current.uid, { ...target, notes });
     }
   };
 
-  // Action: Multi-Day Sprint
   const startSprint = async (durationDays: number, name?: string) => {
     const startDate = new Date();
     const endDate = new Date(startDate.getTime() + durationDays * 24 * 60 * 60 * 1000);
+    const currentProfile = profileRef.current;
 
     const newSprint: Sprint = {
       id: `sprint-${Date.now()}-${durationDays}d`,
-      name: name || `${durationDays}-Day Discipline Sprint`,
+      name: name?.trim() || `${durationDays}-day sprint`,
       durationDays,
       startDate: startDate.toISOString(),
       endDate: endDate.toISOString(),
       status: 'active',
-      startCompletedCount: profile.tasksCompleted,
-      startMissedCount: profile.tasksMissed,
-      startScore: profile.score
+      startCompletedCount: currentProfile.tasksCompleted,
+      startMissedCount: currentProfile.tasksMissed,
+      startScore: currentProfile.score
     };
 
     setActiveSprint(newSprint);
     await scheduleSprintDeadlineAlarm(newSprint);
 
-    if (user) {
-      await saveSprintStateToCloud(user.uid, newSprint);
+    if (userRef.current) {
+      await saveSprintStateToCloud(userRef.current.uid, newSprint);
     }
 
-    showScorePopup(0, `🚀 ${durationDays}-Day Sprint active!`);
+    showNotice(0, `${durationDays}-day sprint started`);
   };
 
   const cancelSprint = async () => {
-    if (activeSprint) {
-      await cancelSprintDeadlineAlarm(activeSprint);
+    if (sprintRef.current) {
+      await cancelSprintDeadlineAlarm(sprintRef.current);
     }
     setActiveSprint(null);
-    if (user) {
-      await saveSprintStateToCloud(user.uid, null);
+    if (userRef.current) {
+      await saveSprintStateToCloud(userRef.current.uid, null);
     }
   };
 
   const submitSprintReport = async (userNotes: string) => {
-    if (!activeSprint) return;
+    const currentSprint = sprintRef.current;
+    if (!currentSprint) return;
 
-    const tasksDone = Math.max(0, profile.tasksCompleted - activeSprint.startCompletedCount);
-    const tasksMissed = Math.max(0, profile.tasksMissed - activeSprint.startMissedCount);
+    const currentProfile = profileRef.current;
+    const tasksDone = Math.max(0, currentProfile.tasksCompleted - currentSprint.startCompletedCount);
+    const tasksMissed = Math.max(0, currentProfile.tasksMissed - currentSprint.startMissedCount);
     const totalAttempted = tasksDone + tasksMissed;
     const completionRate = totalAttempted > 0 ? Math.round((tasksDone / totalAttempted) * 100) : 100;
-    const netScoreDelta = profile.score - activeSprint.startScore;
+    const netScoreDelta = currentProfile.score - currentSprint.startScore;
 
     const isMastery = completionRate >= 80 && tasksDone > 0;
     const bonusAwarded = isMastery ? 50 : 0;
 
-    let finalScore = profile.score;
+    let finalProfile = currentProfile;
     if (bonusAwarded > 0) {
-      finalScore += bonusAwarded;
-      setProfile(prev => ({
-        ...prev,
-        score: finalScore
-      }));
+      const finalScore = currentProfile.score + bonusAwarded;
+      finalProfile = {
+        ...currentProfile,
+        score: finalScore,
+        updatedAt: new Date().toISOString()
+      };
+      setProfile(finalProfile);
 
       const bonusLog: ScoreLog = {
         id: `log-sprint-bonus-${Date.now()}`,
         delta: bonusAwarded,
-        reason: `${activeSprint.durationDays}-Day Sprint Mastery Bonus`,
-        taskId: activeSprint.id,
-        taskTitle: `${activeSprint.name} (${completionRate}% Done)`,
+        reason: `${currentSprint.durationDays}-day sprint mastery`,
+        taskId: currentSprint.id,
+        taskTitle: `${currentSprint.name} (${completionRate}%)`,
         scoreAfter: finalScore,
         timestamp: new Date().toISOString()
       };
@@ -526,27 +700,27 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setScoreLogs(prev => [bonusLog, ...prev]);
       playChime('success');
       triggerHaptic('success');
-      showScorePopup(bonusAwarded, `🏆 Sprint Mastery: +${bonusAwarded} PTS Bonus!`);
+      showNotice(bonusAwarded, `Sprint bonus: +${bonusAwarded} pts`);
 
-      if (user) {
-        await updateUserScore(user.uid, finalScore);
-        await logScoreChangeToCloud(user.uid, bonusLog);
+      if (userRef.current) {
+        await persistProfileCloud(finalProfile);
+        await logScoreChangeToCloud(userRef.current.uid, bonusLog);
       }
     }
 
     const report: SprintReport = {
       id: `report-${Date.now()}`,
-      sprintId: activeSprint.id,
-      sprintName: activeSprint.name,
-      durationDays: activeSprint.durationDays,
-      startDate: activeSprint.startDate,
-      endDate: activeSprint.endDate,
+      sprintId: currentSprint.id,
+      sprintName: currentSprint.name,
+      durationDays: currentSprint.durationDays,
+      startDate: currentSprint.startDate,
+      endDate: currentSprint.endDate,
       submittedAt: new Date().toISOString(),
       tasksDoneCount: tasksDone,
       tasksMissedCount: tasksMissed,
       completionRate,
       netScoreChange: netScoreDelta + bonusAwarded,
-      userNotes,
+      userNotes: userNotes.trim(),
       bonusAwarded
     };
 
@@ -554,31 +728,66 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setActiveSprint(null);
     setIsSprintReportModalOpen(false);
 
-    if (user) {
-      await saveSprintReportToCloud(user.uid, report);
-      await saveSprintStateToCloud(user.uid, null);
+    if (userRef.current) {
+      await saveSprintReportToCloud(userRef.current.uid, report);
+      await saveSprintStateToCloud(userRef.current.uid, null);
     }
   };
 
   const resetScoreToBaseline = async () => {
-    setProfile(prev => {
-      const next = { ...prev, score: 100 };
-      if (user) updateUserScore(user.uid, 100);
-      return next;
-    });
+    const nextProfile: UserProfile = {
+      ...profileRef.current,
+      score: 100,
+      updatedAt: new Date().toISOString()
+    };
+    setProfile(nextProfile);
+
     const log: ScoreLog = {
       id: `log-reset-${Date.now()}`,
       delta: 0,
-      reason: 'Score Reset to Baseline (100 pts)',
+      reason: 'Score reset to 100',
       taskId: 'system',
-      taskTitle: 'Discipline Baseline Re-established',
+      taskTitle: 'Baseline restored',
       scoreAfter: 100,
       timestamp: new Date().toISOString()
     };
     setScoreLogs(prev => [log, ...prev]);
+    showNotice(0, 'Score reset to 100 pts');
+
+    if (userRef.current) {
+      await persistProfileCloud(nextProfile);
+      await logScoreChangeToCloud(userRef.current.uid, log);
+    }
   };
 
-  // Auth Operations
+  const updateMorningBriefing = async (config: MorningBriefingConfig) => {
+    const saved = await setMorningBriefingConfig(config);
+    setMorningBriefing(saved);
+  };
+
+  const sendMorningBriefingPreview = async () => {
+    return await previewMorningBriefingNotification(tasksRef.current, profileRef.current.score);
+  };
+
+  const syncNow = async () => {
+    const fbUser = userRef.current;
+    if (!fbUser) return;
+    setSyncStatus('syncing');
+    const profRes = await saveUserProfileToCloud(profileRef.current);
+    for (const t of tasksRef.current) {
+      await saveTaskToCloud(fbUser.uid, t);
+    }
+    if (profRes.ok) {
+      setSyncStatus('synced');
+      setSyncError(null);
+      setLastSyncedAt(new Date().toISOString());
+      showNotice(0, `Saved to ${fbUser.email || 'Firebase'}`);
+    } else {
+      setSyncStatus('error');
+      setSyncError(profRes.error || 'Sync failed');
+    }
+  };
+
   const signInGoogle = async () => {
     await loginWithGoogle();
   };
@@ -597,7 +806,6 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const signOut = async () => {
     await logoutUser();
-    setUser(null);
   };
 
   return (
@@ -610,6 +818,10 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activeSprint,
         sprintReports,
         isLoading,
+        syncStatus,
+        syncError,
+        lastSyncedAt,
+        morningBriefing,
         scoreNotification,
         isSprintReportModalOpen,
         setIsSprintReportModalOpen,
@@ -624,6 +836,9 @@ export const TaskProvider: React.FC<{ children: React.ReactNode }> = ({ children
         startSprint,
         cancelSprint,
         submitSprintReport,
+        updateMorningBriefing,
+        sendMorningBriefingPreview,
+        syncNow,
         signInGoogle,
         signInEmail,
         signUpEmail,

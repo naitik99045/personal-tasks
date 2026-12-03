@@ -11,7 +11,7 @@
 
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
-            android:name=".MainActivity"
+            android:name="com.qwenton.chronotask.MainActivity"
             android:label="@string/title_activity_main"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
@@ -34,9 +34,9 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
 
-        <!-- ChronoScore Glance Home Screen Widget -->
+        <!-- ChronoTask Score Glance Home Screen Widget -->
         <receiver
-            android:name=".ChronoScoreWidgetProvider"
+            android:name="com.qwenton.chronotask.ChronoScoreWidgetProvider"
             android:label="@string/widget_score_name"
             android:exported="true">
             <intent-filter>
@@ -47,26 +47,42 @@
                 android:resource="@xml/widget_score_info" />
         </receiver>
 
-        <!-- ChronoDesk Tasks & Clock Home Screen Widget -->
+        <!-- ChronoTask Tasks & Timers Home Screen Widget -->
         <receiver
-            android:name=".ChronoTasksWidgetProvider"
+            android:name="com.qwenton.chronotask.ChronoTasksWidgetProvider"
             android:label="@string/widget_tasks_name"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.qwenton.chronotask.ACTION_REFRESH_WIDGET" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_tasks_info" />
         </receiver>
+
+        <!-- Daily 7:00 AM Morning Briefing Alarm Receiver -->
+        <receiver
+            android:name="com.qwenton.chronotask.MorningBriefingReceiver"
+            android:exported="false" />
+
+        <!-- Re-arm Daily 7:00 AM Alarm & Refresh Widgets after Reboot -->
+        <receiver
+            android:name="com.qwenton.chronotask.BootCompletedReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
     <!-- Permissions -->
-
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 </manifest>

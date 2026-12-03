@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useTasks } from '../context/TaskContext';
-import { X, Lock, Mail, UserCheck, LogOut, ShieldCheck, Zap } from 'lucide-react';
+import { formatAuthError } from '../services/firebase';
+import { X, Lock, LogOut, RefreshCw, Check } from 'lucide-react';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -8,7 +9,20 @@ interface AuthModalProps {
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
-  const { user, profile, signInGoogle, signInEmail, signUpEmail, signInGuest, signOut } = useTasks();
+  const {
+    user,
+    profile,
+    syncStatus,
+    syncError,
+    lastSyncedAt,
+    syncNow,
+    signInGoogle,
+    signInEmail,
+    signUpEmail,
+    signInGuest,
+    signOut
+  } = useTasks();
+
   const [isRegistering, setIsRegistering] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,8 +38,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       await signInGoogle();
       onClose();
     } catch (err: unknown) {
-      const error = err as { message?: string; code?: string };
-      setErrorMessage(error?.message || 'Google authentication failed.');
+      setErrorMessage(formatAuthError(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -35,7 +48,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     e.preventDefault();
     setErrorMessage('');
     setIsSubmitting(true);
-
     try {
       if (isRegistering) {
         await signUpEmail(email, password);
@@ -44,21 +56,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       }
       onClose();
     } catch (err: unknown) {
-      const error = err as { message?: string; code?: string };
-      setErrorMessage(error?.message || 'Authentication failed. Please verify credentials.');
+      setErrorMessage(formatAuthError(err));
     } finally {
       setIsSubmitting(false);
     }
   };
 
   const handleGuestAuth = async () => {
+    setErrorMessage('');
     setIsSubmitting(true);
     try {
       await signInGuest();
       onClose();
     } catch (err: unknown) {
-      const error = err as { message?: string };
-      setErrorMessage(error?.message || 'Guest login failed');
+      setErrorMessage(formatAuthError(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -66,137 +77,166 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="bottom-sheet" onClick={(e) => e.stopPropagation()}>
-        {/* Header */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: '20px'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <ShieldCheck size={20} color="var(--brand-primary)" />
-            <h2 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 700 }}>
-              {user && !user.isAnonymous ? 'Firebase Cloud Account' : 'Account & Cloud Sync'}
-            </h2>
-          </div>
-          <button onClick={onClose} className="btn-icon" style={{ width: '32px', height: '32px' }}>
-            <X size={16} />
+      <div className="bottom-sheet" onClick={e => e.stopPropagation()}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: '16px'
+          }}
+        >
+          <h2 style={{ fontSize: 'var(--text-md)', fontWeight: 500 }}>
+            {user && !user.isAnonymous ? 'Account' : 'Sign in'}
+          </h2>
+          <button onClick={onClose} className="btn-icon" aria-label="Close">
+            <X size={16} strokeWidth={1.5} />
           </button>
         </div>
 
         {user && !user.isAnonymous ? (
-          <div>
-            <div style={{
-              padding: '16px',
-              backgroundColor: 'var(--surface-overlay)',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--surface-border)',
-              marginBottom: '20px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '14px'
-            }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div
+              style={{
+                padding: '16px',
+                backgroundColor: 'var(--bg-raised)',
+                borderRadius: '12px',
+                border: '1px solid var(--border-hairline)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px'
+              }}
+            >
               {user.photoURL ? (
                 <img
                   src={user.photoURL}
-                  alt="Profile"
-                  style={{ width: '48px', height: '48px', borderRadius: '999px', objectFit: 'cover', border: '1px solid var(--surface-border)' }}
+                  alt=""
+                  style={{
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: '10px',
+                    objectFit: 'cover',
+                    border: '1px solid var(--border-hairline)'
+                  }}
                 />
               ) : (
-                <div style={{
-                  width: '48px',
-                  height: '48px',
-                  borderRadius: '999px',
-                  backgroundColor: 'var(--brand-subtle)',
-                  color: 'var(--brand-primary)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  fontWeight: 700,
-                  fontSize: 'var(--font-size-lg)'
-                }}>
-                  {user.email ? user.email[0].toUpperCase() : 'U'}
+                <div
+                  style={{
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: '10px',
+                    backgroundColor: 'var(--bg-card)',
+                    border: '1px solid var(--border-hairline)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 'var(--text-md)',
+                    fontWeight: 500,
+                    color: 'var(--text-primary)'
+                  }}
+                >
+                  {(user.email?.[0] || 'U').toUpperCase()}
                 </div>
               )}
-              <div style={{ flex: 1 }}>
-                <div style={{ fontSize: 'var(--font-size-base)', fontWeight: 600, color: 'var(--text-primary)' }}>
-                  {user.displayName || (user.email ? user.email.split('@')[0] : 'Operative')}
+
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 'var(--text-base)', fontWeight: 500 }}>
+                  {user.displayName || user.email?.split('@')[0] || 'Account'}
                 </div>
-                <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
+                <div
+                  style={{
+                    fontSize: 'var(--text-xs)',
+                    color: 'var(--text-secondary)',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap'
+                  }}
+                >
                   {user.email}
                 </div>
-                <div style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '4px',
-                  marginTop: '4px',
-                  fontSize: '10px',
-                  padding: '2px 8px',
-                  borderRadius: '999px',
-                  backgroundColor: 'var(--color-success-subtle)',
-                  color: 'var(--color-success)',
-                  fontWeight: 600
-                }}>
-                  <UserCheck size={11} />
-                  <span>Google / Firebase Synced</span>
+                <div className="mono" style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '4px' }}>
+                  Score saved: {profile.score} pts
                 </div>
               </div>
             </div>
 
-            <button
-              onClick={async () => { await signOut(); onClose(); }}
-              className="btn-secondary"
-              style={{ width: '100%', padding: '12px' }}
+            {/* Cloud Sync Status */}
+            <div
+              style={{
+                padding: '12px',
+                borderRadius: '10px',
+                backgroundColor: syncStatus === 'error' ? 'var(--negative-soft)' : 'var(--bg-recessed)',
+                border: '1px solid var(--border-hairline)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px'
+              }}
             >
-              <LogOut size={16} />
-              <span>Sign Out of Account</span>
+              <div style={{ fontSize: 'var(--text-xs)', color: syncStatus === 'error' ? 'var(--negative)' : 'var(--text-secondary)' }}>
+                {syncStatus === 'syncing'
+                  ? 'Saving score and tasks to Firebase...'
+                  : syncStatus === 'error'
+                  ? syncError || 'Sync issue detected'
+                  : lastSyncedAt
+                  ? `Synced to Firebase (${new Date(lastSyncedAt).toLocaleTimeString([], {
+                      hour: '2-digit',
+                      minute: '2-digit'
+                    })})`
+                  : 'Connected to Firebase'}
+              </div>
+              <button onClick={syncNow} className="btn-quiet" style={{ height: '32px' }}>
+                {syncStatus === 'synced' ? (
+                  <Check size={14} strokeWidth={1.5} color="var(--positive)" />
+                ) : (
+                  <RefreshCw size={14} strokeWidth={1.5} />
+                )}
+                <span>Sync now</span>
+              </button>
+            </div>
+
+            <button
+              onClick={async () => {
+                await signOut();
+                onClose();
+              }}
+              className="btn-secondary"
+              style={{ width: '100%' }}
+            >
+              <LogOut size={16} strokeWidth={1.5} />
+              <span>Sign out</span>
             </button>
           </div>
         ) : (
-          <div>
-            <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-              Sign in with Google or Email to link your discipline score, active tasks, and deliverables to Firebase Cloud.
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
+              Sign in with Google or Email to save your score, tasks, and notes to your account.
             </p>
 
             {errorMessage && (
-              <div style={{
-                padding: '10px 12px',
-                borderRadius: 'var(--radius-sm)',
-                backgroundColor: 'var(--color-penalty-subtle)',
-                color: 'var(--color-penalty)',
-                border: '1px solid oklch(40% 0.12 25)',
-                fontSize: 'var(--font-size-xs)',
-                marginBottom: '14px'
-              }}>
+              <div
+                style={{
+                  padding: '12px',
+                  borderRadius: '8px',
+                  backgroundColor: 'var(--negative-soft)',
+                  color: 'var(--negative)',
+                  border: '1px solid rgba(229, 72, 77, 0.24)',
+                  fontSize: 'var(--text-xs)',
+                  lineHeight: 1.45
+                }}
+              >
                 {errorMessage}
               </div>
             )}
 
-            {/* Google 1-Tap Sign In Button */}
             <button
               type="button"
               disabled={isSubmitting}
               onClick={handleGoogleAuth}
-              style={{
-                width: '100%',
-                padding: '12px',
-                borderRadius: 'var(--radius-md)',
-                backgroundColor: 'var(--surface-overlay)',
-                border: '1px solid var(--surface-border)',
-                color: 'var(--text-primary)',
-                fontWeight: 600,
-                fontSize: 'var(--font-size-sm)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '10px',
-                marginBottom: '16px',
-                transition: 'background-color 0.15s ease'
-              }}
+              className="btn-secondary"
+              style={{ width: '100%', height: '44px' }}
             >
-              {/* Google G SVG */}
-              <svg width="18" height="18" viewBox="0 0 24 24">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
                 <path
                   fill="#4285F4"
                   d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -217,81 +257,89 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               <span>Continue with Google</span>
             </button>
 
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '10px',
-              margin: '12px 0',
-              color: 'var(--text-muted)',
-              fontSize: '11px',
-              textTransform: 'uppercase',
-              letterSpacing: '0.04em'
-            }}>
-              <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--surface-divider)' }} />
-              <span>Or with Email</span>
-              <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--surface-divider)' }} />
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '12px',
+                color: 'var(--text-muted)',
+                fontSize: 'var(--text-xs)'
+              }}
+            >
+              <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-hairline)' }} />
+              <span>or</span>
+              <div style={{ flex: 1, height: '1px', backgroundColor: 'var(--border-hairline)' }} />
             </div>
 
-            {/* Email / Password Form */}
-            <form onSubmit={handleEmailAuth} style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '14px' }}>
+            <form onSubmit={handleEmailAuth} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div>
-                <label style={{ display: 'block', fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 'var(--text-xs)',
+                    color: 'var(--text-secondary)',
+                    marginBottom: '6px'
+                  }}
+                >
                   Email
                 </label>
                 <input
                   type="email"
                   required
-                  placeholder="operative@company.com"
+                  placeholder="name@example.com"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={e => setEmail(e.target.value)}
                 />
               </div>
 
               <div>
-                <label style={{ display: 'block', fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
+                <label
+                  style={{
+                    display: 'block',
+                    fontSize: 'var(--text-xs)',
+                    color: 'var(--text-secondary)',
+                    marginBottom: '6px'
+                  }}
+                >
                   Password
                 </label>
                 <input
                   type="password"
                   required
                   minLength={6}
-                  placeholder="••••••••"
+                  placeholder="At least 6 characters"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={e => setPassword(e.target.value)}
                 />
               </div>
 
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="btn-primary"
-                style={{ padding: '12px', marginTop: '4px' }}
-              >
-                <Lock size={15} />
-                <span>{isRegistering ? 'Register with Email' : 'Sign In with Email'}</span>
+              <button type="submit" disabled={isSubmitting} className="btn-primary">
+                <Lock size={15} strokeWidth={1.5} />
+                <span>{isRegistering ? 'Create account' : 'Sign in with email'}</span>
               </button>
             </form>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <button
                 type="button"
-                onClick={() => setIsRegistering(!isRegistering)}
-                style={{ background: 'none', color: 'var(--brand-primary)', fontSize: 'var(--font-size-xs)', padding: 0 }}
+                onClick={() => {
+                  setIsRegistering(!isRegistering);
+                  setErrorMessage('');
+                }}
+                style={{ color: 'var(--accent)', fontSize: 'var(--text-xs)' }}
               >
-                {isRegistering ? 'Already registered? Sign in' : "Don't have an account? Sign up"}
+                {isRegistering ? 'Already have an account' : 'Create a new account'}
+              </button>
+
+              <button
+                type="button"
+                onClick={handleGuestAuth}
+                disabled={isSubmitting}
+                style={{ color: 'var(--text-muted)', fontSize: 'var(--text-xs)' }}
+              >
+                Continue as guest
               </button>
             </div>
-
-            <button
-              type="button"
-              onClick={handleGuestAuth}
-              disabled={isSubmitting}
-              className="btn-secondary"
-              style={{ width: '100%', padding: '12px', fontSize: 'var(--font-size-xs)' }}
-            >
-              <Zap size={15} color="var(--brand-primary)" />
-              <span>Continue as Anonymous Guest</span>
-            </button>
           </div>
         )}
       </div>

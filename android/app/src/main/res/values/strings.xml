@@ -2,10 +2,11 @@
 <resources>
     <string name="app_name">ChronoTask</string>
     <string name="title_activity_main">ChronoTask</string>
-    <string name="package_name">com.qwenton.chronotask</string>
-    <string name="custom_url_scheme">com.qwenton.chronotask</string>
-    <string name="widget_score_name">ChronoScore Glance</string>
-    <string name="widget_score_description">Glance your live Discipline Score and Rank directly on home screen.</string>
-    <string name="widget_tasks_name">ChronoDesk Tasks &amp; Clock</string>
-    <string name="widget_tasks_description">Track active tasks, sprint countdowns, and quick-add tasks from home screen.</string>
+    <string name="package_name">com.qwenton.tasks</string>
+    <string name="custom_url_scheme">com.qwenton.tasks</string>
+    <string name="default_web_client_id" translatable="false">380396481621-0gn5h31cpke238cb41tb7m41ikv6b42j.apps.googleusercontent.com</string>
+    <string name="widget_score_name">ChronoTask Score</string>
+    <string name="widget_score_description">View your reliability score, tier, and pending task count from your home screen.</string>
+    <string name="widget_tasks_name">ChronoTask Tasks &amp; Timers</string>
+    <string name="widget_tasks_description">Track pending tasks, remaining deadlines, and add new tasks directly from your home screen.</string>
 </resources>

@@ -1,211 +1,164 @@
-# ⏰ ChronoTask — Gamified Android Task Manager
-> **Hybrid Notes + Clock Application for Android with High-Accountability Discipline Scoring, Multi-Day Sprints, and Proof-of-Work Deliverable Submissions.**
+# ChronoTask — Android Notes, Clock & Accountability Tasks
+
+ChronoTask pairs quick notes with live countdown timers, an accountability score loop, multi-day sprint tracking, proof-of-work completion notes, native Android home screen widgets, and a daily 7:00 AM pending-task briefing.
 
 ---
 
-## 🌟 Executive Overview
-**ChronoTask** re-engineers daily productivity for Android operatives by pairing flexible note-taking with strict countdown timers and a gamified accountability score. Every task is armed with a clock; complete it on time and submit proof of what you built to earn points; miss your timer, and suffer an immediate penalty.
-
----
-
-## 🎮 Core Game Mechanics & Scoring Loop
+## Core Mechanics & Scoring
 
 ```mermaid
 flowchart LR
-    A["New User Starts<br/><b>100 Base Points</b>"] --> B["Arm Task with<br/>Countdown Clock"]
-    B --> C{"Task Outcome"}
-    C -- "Finished On Time" --> D["Submit Deliverable<br/><b>+10 Points</b>"]
-    C -- "Timer Hits 00:00" --> E["Timeout Penalty<br/><b>-20 Points</b>"]
-    D --> F["Live Score & Rank Updated"]
+    A["Account Start<br/>100 Base Points"] --> B["Arm Task Timer"]
+    B --> C{"Outcome"}
+    C -- "Finished on Time" --> D["Submit Deliverable<br/>+10 Points"]
+    C -- "Deadline Missed" --> E["Timeout Penalty<br/>-20 Points"]
+    D --> F["Score, Ledger & Widgets Updated"]
     E --> F
-    F --> G["Multi-Day Sprint Audit<br/>(>=80% = <b>+50 PTS Bonus</b>)"]
+    F --> G["Multi-Day Sprint Report<br/>80%+ Completion = +50 Bonus"]
 ```
 
-| Event / Action | Point Impact | In-App Response |
+| Event / Action | Point Impact | Behavior |
 | :--- | :---: | :--- |
-| **Account Activation** | `100 PTS` | Baseline discipline tier assigned to all operatives |
-| **Punctual Completion** | `+10 PTS` | End-task deliverable submission, tri-tone chime, celebratory confetti |
-| **Missed Deadline** | `-20 PTS` | Real-time 1s watcher triggers penalty tone, haptic shake, ledger deduction |
-| **Sprint Mastery Bonus** | `+50 PTS` | Awarded on multi-day sprint audit if task completion rate is &ge; 80% |
+| **Account Baseline** | `100 pts` | Starting accountability score stored per user UID in Firestore |
+| **Punctual Completion** | `+10 pts` | Requires deliverable summary upon ending task |
+| **Missed Deadline** | `-20 pts` | Applied automatically when a task deadline expires |
+| **Sprint Mastery Bonus** | `+50 pts` | Awarded on end-of-sprint audit when completion rate >= 80% |
 
-### 🛡️ Discipline Ranking Tiers
-- **Master**: `150+ PTS` — Elite consistency and unyielding execution
-- **Punctual**: `100 – 149 PTS` — Solid baseline performance
-- **At Risk**: `50 – 99 PTS` — Cautionary status; urgent focus needed
-- **Critical**: `< 50 PTS` — Severe penalties incurred; recovery required
-
----
-
-## ⚡ Key Features
-
-### 1. 🔐 Google 1-Tap & Email Authentication
-- **Google OAuth**: Fast 1-tap sign-in with `GoogleAuthProvider` with web popup and redirect fallbacks.
-- **Email & Password**: Full registration and sign-in with validation.
-- **Profile Card**: Displays user avatar, display name, email, and Cloud Synced indicator.
-- **Anonymous Guest**: Instant zero-friction trial without credentials.
-
-### 2. 📝 Notes + Clock Hybrid Tasks
-- **Dual-Core Card**: Displays live countdown timer (`HH:MM:SS`) alongside an expandable note sheet for checklists, briefs, and thoughts.
-- **Urgency Color Indicators**: Flat OKLCH indicators that shift from subtle blue to amber (<15m) and red (overdue).
-- **Audio & Haptic Feedback**: Custom Apple-like sound synthesized with Web Audio API + Capacitor Haptics.
-
-### 3. 📦 Task End Responses ("Submit What Was Made")
-- When tapping **"End Task"**, operatives must submit proof-of-work:
-  - **Deliverable Summary**: What you created or accomplished.
-  - **Output URL (Optional)**: Link to GitHub PR, Figma canvas, Google Doc, Loom, or live demo.
-  - **Reflection Notes**: Key execution insights or roadblocks.
-- Saved permanently to Firebase Firestore and inspectable under the **"Done"** tab.
-
-### 4. 🗂️ Batch Multi-Task Deployment
-- Toggle between **Single Task** and **Batch Multi-Tasks**.
-- Quickly add 2, 3, 5, or more tasks with one shared countdown timer (15m, 30m, 1h, 2h, 4h).
-- One-click deployment arms all tasks simultaneously.
-
-### 5. 🗓️ Multi-Day Sprint Timers (3, 4, 5 Days) & Report Submission
-- Configure multi-day cycles: **3 Days**, **4 Days**, **5 Days**, or 7 Days.
-- Live **DD:HH:MM:SS** countdown banner with progress bar.
-- **Android Background Push Notification**: When the timer hits 0:
-  > *"⏰ Sprint Timer Ended! Submit your report on how many tasks you have done."*
-- **Sprint Completion Audit**: Aggregates tasks done vs missed, calculates net score change, records personal reflection notes, and saves the official report to Firebase Firestore (`users/{uid}/sprint_reports`).
+### Discipline Tiers
+- **Master**: `150+ pts`
+- **Punctual**: `100 – 149 pts`
+- **At Risk**: `50 – 99 pts`
+- **Critical**: `< 50 pts`
 
 ---
 
-## 🎨 UI/UX Design System (`qwenton-ui` Standard)
-- **Strictly Zero Gradients**: 100% solid, flat OKLCH color science.
-- **Dynamic Tokenization**: All derivative states derived programmatically from `--brand-primary: oklch(62% 0.19 250)`.
-- **Dark Mode Elevation**: 3 elevated solid surface layers (`16%`, `20%`, `26%` lightness) with glare-free text (`oklch(90% ...)`).
-- **Neo-Grotesque Typography**: Built with *Inter*, left-aligned, and scaled dynamically with `clamp()`.
-- **Interactive 3D Canvas**: Embedded `@react-three/fiber` 3D watch face with Apple-style studio lighting and live ticking chrono hand.
+## Key Features (v2.0.0)
+
+### 1. Daily 7:00 AM Morning Briefing Notification
+- Native Android `AlarmManager` scheduler (`MorningBriefingScheduler` + `MorningBriefingReceiver` + `BootCompletedReceiver`) fires at **7:00 AM** even when the app is closed and re-arms after device reboot.
+- Reads pending tasks from `ChronoWidgetPrefs` (`SharedPreferences`) and calculates exact remaining time (e.g. `2h 15m left`, `1d 4h left`) or overdue duration (`Overdue 18m`) alongside your current score.
+- Configurable time, enable toggle, and one-tap **Send test briefing** inside the in-app **Morning** sheet (`MorningBriefingModal.tsx`).
+
+### 2. Native Android Home Screen Widgets
+- **Score Glance (`ChronoScoreWidgetProvider`, 2x1)**: Live numeric score, tier label, pending count, completed count, and direct refresh trigger.
+- **Pending Tasks & Timers Desk (`ChronoTasksWidgetProvider`, 4x2)**: Live score, active sprint remaining duration, up to 4 upcoming pending tasks with dynamic deadline countdowns computed natively from `deadlineMs`, clean empty state when all tasks are clear, refresh (`↻`) button, and `+` quick-add shortcut.
+- **In-App Pinning (`WidgetsModal.tsx`)**: Calls native `WidgetBridge.requestPinWidget` (`AppWidgetManager.requestPinAppWidget` on Android 8.0+) so widgets can be pinned directly onto supported launchers.
+
+### 3. Native Google Sign-In, Email Auth & Cloud Score Sync
+- **Native Google Auth on Android**: Uses `@capacitor-firebase/authentication` to obtain a Google ID token natively and exchange it via `GoogleAuthProvider.credential(idToken)` + `signInWithCredential`, avoiding WebView `disallowed_useragent` errors. Includes popup/redirect fallback on web browsers.
+- **Email & Password + Guest Mode**: Sign in, register, or start anonymously.
+- **Per-Account Cloud Persistence (`users/{uid}`)**:
+  - Automatically records `email`, `displayName`, `score`, `tasksCompleted`, `tasksMissed`, `createdAt`, and `updatedAt` using idempotent `setDoc(..., { merge: true })` and `stripUndefined(...)`.
+  - Loads and syncs per-account collections (`tasks`, `history`, `state/current_sprint`, `sprint_reports`) without sharing `localStorage` across different logins.
+
+### 4. Multi-Task Batching, Deliverables & Multi-Day Sprints
+- **Single & Multi-Task Deployment**: Add individual tasks with notes or deploy multiple titles simultaneously with a shared timer (`15m`, `30m`, `1h`, `2h`, `4h`).
+- **Task End Responses (`EndTaskModal.tsx`)**: Record what was built, an optional verified `http://`/`https://` deliverable URL, and reflection notes.
+- **3, 4, 5, or 7-Day Sprints**: Countdown banner with scheduled end-of-sprint notification and post-sprint report submission.
+
+### 5. UI System (`unslop` Standard)
+- Built using the Graphite neutral surface ramp (`#0a0a0b` canvas, `#141415` raised surface), hairline borders, 4px spacing increments, tabular numerals (`tabular-nums`), sentence case labels, zero gradients, zero emojis, and a calm calibrated SVG `TimepieceDial`.
+- Design methodology credit: [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (`@heydamir`), licensed under CC BY 4.0.
 
 ---
 
-## 🏗️ Technical Architecture & Tech Stack
+## Technical Stack
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Frontend Framework** | React 18, TypeScript, Vite |
-| **3D Graphics** | Three.js, `@react-three/fiber`, `@react-three/drei` |
-| **Mobile Runtime** | Capacitor 6 (`@capacitor/android`, `@capacitor/local-notifications`, `@capacitor/haptics`) |
-| **Cloud Backend** | Firebase Auth (Google & Email), Cloud Firestore |
-| **Design Language** | `qwenton-ui` (Solid OKLCH, Zero Gradients, Inter Typography) |
-| **Audio & FX** | Web Audio API Synthesizer, Canvas Confetti |
+| **Frontend** | React 18, TypeScript, Vite, Lucide React |
+| **Mobile Container** | Capacitor 6 (`@capacitor/android`, `@capacitor/app`, `@capacitor/haptics`, `@capacitor/local-notifications`, `@capacitor-firebase/authentication`) |
+| **Native Android** | Java (AppWidgets, `AlarmManager`, `BootCompletedReceiver`, Capacitor `WidgetBridgePlugin`) |
+| **Backend** | Firebase Auth & Cloud Firestore (`personal-tasks-5f879`) |
+| **CI/CD** | GitHub Actions (`ubuntu-latest`, Node 22, JDK 17, pre-installed Android SDK) |
 
 ---
 
-## 📁 Project Directory Structure
+## Directory Overview
 
-```
+```text
 task manager android/
-├── .agent/                         # Persistent AI memory & project living state
-│   └── project_state.md            # Living project context file
-├── .plan/                          # Multi-phase execution plan
-│   └── plan.md                     # Roadmap and completed task checklist
-├── android/                        # Native Android Gradle Project (Capacitor)
-│   ├── app/
-│   │   ├── src/main/AndroidManifest.xml  # Alarm & Notification permissions
-│   │   └── google-services.json          # Firebase Android configuration
-│   └── build.gradle
+├── .github/workflows/build-apk.yml   # Automated APK build & GitHub Release pipeline
+├── .agent/                           # Project living state and security review
+├── .plan/                            # Execution plans and roadmap
+├── android/                          # Native Android Gradle & Capacitor project
+│   └── app/src/main/java/com/qwenton/chronotask/
+│       ├── BootCompletedReceiver.java
+│       ├── ChronoScoreWidgetProvider.java
+│       ├── ChronoTasksWidgetProvider.java
+│       ├── MainActivity.java
+│       ├── MorningBriefingReceiver.java
+│       ├── MorningBriefingScheduler.java
+│       └── WidgetBridgePlugin.java
 ├── src/
-│   ├── components/                 # React UI Components
-│   │   ├── AuthModal.tsx           # Google 1-Tap & Email Auth Modal
-│   │   ├── Clock3D.tsx             # Interactive Three.js / R3F 3D Clock Dial
-│   │   ├── CreateTaskModal.tsx     # Single & Batch Multi-Task Creator
-│   │   ├── EndTaskModal.tsx        # Task End Response (Deliverable Submission)
-│   │   ├── ScoreHeader.tsx         # Live Score HUD & Rank Indicator
-│   │   ├── ScoreHistoryModal.tsx   # Transaction Audit Ledger
-│   │   ├── SprintBanner.tsx        # Multi-Day Sprint Countdown HUD
-│   │   ├── SprintReportModal.tsx   # End-of-Cycle Sprint Audit & Report
-│   │   ├── StartSprintModal.tsx    # 3, 4, 5 Days Sprint Launcher
-│   │   └── TaskCard.tsx            # Dual-View Notes + Clock Task Card
-│   ├── context/
-│   │   └── TaskContext.tsx         # Gamification Engine & Interval Watcher
+│   ├── components/
+│   │   ├── AuthModal.tsx
+│   │   ├── CreateTaskModal.tsx
+│   │   ├── EndTaskModal.tsx
+│   │   ├── MorningBriefingModal.tsx
+│   │   ├── ScoreHeader.tsx
+│   │   ├── ScoreHistoryModal.tsx
+│   │   ├── SprintBanner.tsx
+│   │   ├── SprintReportModal.tsx
+│   │   ├── StartSprintModal.tsx
+│   │   ├── TaskCard.tsx
+│   │   ├── TimepieceDial.tsx
+│   │   └── WidgetsModal.tsx
+│   ├── context/TaskContext.tsx
 │   ├── services/
-│   │   ├── firebase.ts             # Firebase Auth & Firestore Client Layer
-│   │   └── notifications.ts        # Capacitor Local Notifications & Haptics
-│   ├── styles/
-│   │   └── theme.css               # qwenton-ui Solid OKLCH Design Tokens
-│   ├── types/
-│   │   └── index.ts                # TypeScript interfaces & types
-│   ├── App.tsx                     # Main Application Controller
-│   └── main.tsx                    # React Entrypoint
-├── capacitor.config.ts             # Capacitor configuration (App ID: com.qwenton.tasks)
-├── google-services (1).json        # Firebase credentials source
-├── package.json                    # Project dependencies and npm scripts
-├── open_android.bat                # 1-Click Android Studio launch script
-├── run_dev.bat                     # 1-Click local development server script
-├── prd.txt                         # Product Requirements Document
-├── prompt.txt                      # Project prompt documentation
-└── README.md                       # Comprehensive project documentation
+│   │   ├── firebase.ts
+│   │   ├── notifications.ts
+│   │   └── widgetBridge.ts
+│   ├── styles/theme.css
+│   └── types/index.ts
+├── capacitor.config.ts
+├── google-services (1).json
+└── package.json
 ```
 
 ---
 
-## 📲 Download Ready-to-Install Android APK (GitHub Releases)
-You can download the compiled and installable Android application (`.apk`) directly from GitHub Releases without needing Android Studio or local build tools:
+## Download Android APK (GitHub Releases)
 
-1. Go to the [**GitHub Releases**](https://github.com/naitik99045/personal-tasks/releases) page.
-2. Under the latest release (e.g. `v1.0.0`), expand **Assets**.
-3. Download **`ChronoTask-v1.0.0.apk`** directly to your Android device.
-4. Tap the file to install (enable "Install unknown apps" in Android settings if prompted).
+1. Open [**GitHub Releases**](https://github.com/naitik99045/personal-tasks/releases).
+2. Download the attached **`ChronoTask-v2.0.0.apk`** file under **Assets**.
+3. Open the `.apk` file on your Android device (allow installs from unknown sources if prompted).
+4. Grant notification and alarm permissions when prompted so the 7:00 AM briefing triggers on time.
 
-### 🔄 Triggering a New APK Build on GitHub
-- **Via Git Tag**:
-  ```bash
-  git tag v1.0.0
-  git push origin v1.0.0
-  ```
-- **Via GitHub Web UI**:
-  1. Open your repository on GitHub.
-  2. Click the **Actions** tab.
-  3. Select **"Build & Release Android APK"** on the left.
-  4. Click **Run workflow** -> choose tag name -> click **Run workflow**.
+### Google Sign-In SHA-1 Setup Note
+If native Google Sign-In reports error `10` (`DEVELOPER_ERROR`) on a CI debug-signed APK:
+- Copy the **SHA-1** fingerprint printed in the GitHub Release notes (generated from `~/.android/debug.keystore`).
+- In Firebase Console -> **Project settings** -> **Your apps** -> `com.qwenton.tasks`, add that SHA-1 fingerprint.
+- Email & Password authentication works immediately out of the box without SHA-1 registration.
 
 ---
 
-## 🚀 Getting Started Locally
+## Local Development
 
-### Prerequisites
-- [Node.js](https://nodejs.org/) v18 or higher (v24 tested)
-- Java OpenJDK 17
-- Android Studio (for Android device deployment)
-
-### 1. Local Browser Development
-Run the local Vite development server:
 ```powershell
+# Install dependencies & run web dev server
 npm.cmd install
 npm.cmd run dev
-```
-*(Or double-click `run_dev.bat`)*
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-### 2. Building for Android Native
-```powershell
-# 1. Compile TypeScript and build production web assets
+# Build web assets & sync Capacitor Android
 npm.cmd run build
-
-# 2. Sync web assets and plugins to Android container
 npx.cmd cap sync android
-
-# 3. Open project in Android Studio to build APK or run on device
 npx.cmd cap open android
 ```
-*(Or double-click `open_android.bat`)*
 
 ---
 
-## ☁️ Firebase Configuration
-
-The application is pre-configured with the credentials from `google-services (1).json`:
+## Firebase Configuration
 - **Project ID**: `personal-tasks-5f879`
-- **Package Name**: `com.qwenton.tasks`
-- **Firestore Collections**:
-  - `users/{uid}`: Operative profile and discipline score
-  - `users/{uid}/tasks/{taskId}`: Active and completed tasks with deliverable submissions
-  - `users/{uid}/history/{logId}`: Score transaction history
-  - `users/{uid}/sprint_reports/{reportId}`: End-of-sprint completion reports
+- **Android Package**: `com.qwenton.tasks`
+- **Firestore Paths**:
+  - `users/{uid}` — Email, display name, discipline score, completed & missed totals
+  - `users/{uid}/tasks/{taskId}` — Tasks, notes, timers, deliverables
+  - `users/{uid}/history/{logId}` — Score adjustment ledger
+  - `users/{uid}/state/current_sprint` — Active multi-day sprint cycle
+  - `users/{uid}/sprint_reports/{reportId}` — Submitted sprint audit reports
 
 ---
 
-## 📄 License
-MIT License. Built with the **Qwenton** development ecosystem.
+## License
+MIT License. UI design refactored following [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (`@heydamir`, CC BY 4.0).

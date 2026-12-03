@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useTasks } from '../context/TaskContext';
 import type { TaskPriority } from '../types';
-import { X, Clock, Plus, Trash2, Layers, CheckSquare, AlertCircle } from 'lucide-react';
+import { X, Plus, Trash2 } from 'lucide-react';
 
 interface CreateTaskModalProps {
   isOpen: boolean;
@@ -19,7 +19,6 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ isOpen, onClos
   const { addTask, addMultipleTasks } = useTasks();
   const [mode, setMode] = useState<'single' | 'batch'>('single');
 
-  // Single Task States
   const [title, setTitle] = useState('');
   const [notes, setNotes] = useState('');
   const [priority, setPriority] = useState<TaskPriority>('medium');
@@ -27,7 +26,6 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ isOpen, onClos
   const [useCustomDate, setUseCustomDate] = useState<boolean>(false);
   const [customDateTime, setCustomDateTime] = useState<string>('');
 
-  // Batch Multi-Task States
   const [batchItems, setBatchItems] = useState<BatchItem[]>([
     { id: '1', title: '', notes: '', priority: 'medium' },
     { id: '2', title: '', notes: '', priority: 'medium' }
@@ -44,17 +42,14 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ isOpen, onClos
     { label: '4h', minutes: 240 }
   ];
 
-  // Submit Single Task
   const handleSingleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) return;
 
-    let deadlineDate: Date;
-    if (useCustomDate && customDateTime) {
-      deadlineDate = new Date(customDateTime);
-    } else {
-      deadlineDate = new Date(Date.now() + timerMinutes * 60 * 1000);
-    }
+    const deadlineDate =
+      useCustomDate && customDateTime
+        ? new Date(customDateTime)
+        : new Date(Date.now() + timerMinutes * 60 * 1000);
 
     await addTask(title, notes, priority, deadlineDate);
     setTitle('');
@@ -63,22 +58,21 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ isOpen, onClos
     onClose();
   };
 
-  // Submit Batch Multi-Tasks
   const handleBatchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const validItems = batchItems.filter(b => b.title.trim().length > 0);
     if (!validItems.length) return;
 
     const deadlineDate = new Date(Date.now() + batchTimerMinutes * 60 * 1000);
+    await addMultipleTasks(
+      validItems.map(item => ({
+        title: item.title,
+        notes: item.notes,
+        priority: item.priority,
+        deadlineDate
+      }))
+    );
 
-    const taskInputs = validItems.map(item => ({
-      title: item.title,
-      notes: item.notes,
-      priority: item.priority,
-      deadlineDate
-    }));
-
-    await addMultipleTasks(taskInputs);
     setBatchItems([
       { id: '1', title: '', notes: '', priority: 'medium' },
       { id: '2', title: '', notes: '', priority: 'medium' }
@@ -99,133 +93,145 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ isOpen, onClos
   };
 
   const updateBatchRow = (id: string, field: keyof BatchItem, value: string) => {
-    setBatchItems(prev =>
-      prev.map(b => (b.id === id ? { ...b, [field]: value } : b))
-    );
+    setBatchItems(prev => prev.map(b => (b.id === id ? { ...b, [field]: value } : b)));
   };
+
+  const validBatchCount = batchItems.filter(b => b.title.trim().length > 0).length;
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="bottom-sheet" onClick={(e) => e.stopPropagation()}>
+      <div className="bottom-sheet" onClick={e => e.stopPropagation()}>
         {/* Header */}
-        <div style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          marginBottom: '16px'
-        }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: '16px'
+          }}
+        >
           <div>
-            <h2 style={{ fontSize: 'var(--font-size-lg)', fontWeight: 700 }}>
-              {mode === 'single' ? 'Create Single Task' : 'Batch Multi-Tasks'}
+            <h2 style={{ fontSize: 'var(--text-md)', fontWeight: 500 }}>
+              {mode === 'single' ? 'New task' : 'Add multiple tasks'}
             </h2>
-            <p style={{ fontSize: 'var(--font-size-xs)', color: 'var(--text-muted)' }}>
-              Complete on time to earn +10 pts each.
+            <p style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', marginTop: '2px' }}>
+              Finish before timer ends for +10 pts. Missed timers deduct 20 pts.
             </p>
           </div>
-          <button onClick={onClose} className="btn-icon" style={{ width: '32px', height: '32px' }}>
-            <X size={16} />
+          <button onClick={onClose} className="btn-icon" aria-label="Close">
+            <X size={16} strokeWidth={1.5} />
           </button>
         </div>
 
-        {/* Mode Switcher: Single vs Batch */}
-        <div style={{
-          display: 'grid',
-          gridTemplateColumns: '1fr 1fr',
-          gap: '8px',
-          marginBottom: '16px',
-          backgroundColor: 'var(--surface-overlay)',
-          padding: '4px',
-          borderRadius: 'var(--radius-md)'
-        }}>
+        {/* Mode Segmented Control */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
+            gap: '4px',
+            padding: '4px',
+            backgroundColor: 'var(--bg-recessed)',
+            borderRadius: '10px',
+            border: '1px solid var(--border-hairline)',
+            marginBottom: '16px'
+          }}
+        >
           <button
             type="button"
             onClick={() => setMode('single')}
             style={{
-              padding: '8px 12px',
-              borderRadius: 'var(--radius-sm)',
-              border: 'none',
-              backgroundColor: mode === 'single' ? 'var(--brand-primary)' : 'transparent',
-              color: mode === 'single' ? 'oklch(98% 0.005 260)' : 'var(--text-secondary)',
-              fontWeight: 600,
-              fontSize: 'var(--font-size-xs)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px'
+              height: '32px',
+              borderRadius: '6px',
+              backgroundColor: mode === 'single' ? 'var(--bg-raised)' : 'transparent',
+              color: mode === 'single' ? 'var(--text-primary)' : 'var(--text-muted)',
+              fontSize: 'var(--text-xs)'
             }}
           >
-            <CheckSquare size={14} />
-            <span>Single Task</span>
+            Single task
           </button>
-
           <button
             type="button"
             onClick={() => setMode('batch')}
             style={{
-              padding: '8px 12px',
-              borderRadius: 'var(--radius-sm)',
-              border: 'none',
-              backgroundColor: mode === 'batch' ? 'var(--brand-primary)' : 'transparent',
-              color: mode === 'batch' ? 'oklch(98% 0.005 260)' : 'var(--text-secondary)',
-              fontWeight: 600,
-              fontSize: 'var(--font-size-xs)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '6px'
+              height: '32px',
+              borderRadius: '6px',
+              backgroundColor: mode === 'batch' ? 'var(--bg-raised)' : 'transparent',
+              color: mode === 'batch' ? 'var(--text-primary)' : 'var(--text-muted)',
+              fontSize: 'var(--text-xs)'
             }}
           >
-            <Layers size={14} />
-            <span>Batch Multi-Tasks</span>
+            Multiple tasks
           </button>
         </div>
 
         {mode === 'single' ? (
-          /* ================= SINGLE TASK FORM ================= */
-          <form onSubmit={handleSingleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <form onSubmit={handleSingleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div>
-              <label style={{ display: 'block', fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                Task Objective *
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 'var(--text-xs)',
+                  color: 'var(--text-secondary)',
+                  marginBottom: '8px'
+                }}
+              >
+                Task title
               </label>
               <input
                 type="text"
                 required
                 autoFocus
-                placeholder="e.g. Implement Google OAuth with Firestore"
+                placeholder="Write a clear objective"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={e => setTitle(e.target.value)}
               />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                Context Notes (Optional)
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 'var(--text-xs)',
+                  color: 'var(--text-secondary)',
+                  marginBottom: '8px'
+                }}
+              >
+                Notes
               </label>
               <textarea
-                placeholder="Checklist, links, acceptance criteria..."
+                placeholder="Checklist items or details"
                 value={notes}
-                onChange={(e) => setNotes(e.target.value)}
+                onChange={e => setNotes(e.target.value)}
                 rows={2}
               />
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                Priority Level
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 'var(--text-xs)',
+                  color: 'var(--text-secondary)',
+                  marginBottom: '8px'
+                }}
+              >
+                Priority
               </label>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '8px' }}>
-                {(['low', 'medium', 'high'] as TaskPriority[]).map((p) => (
+                {(['low', 'medium', 'high'] as TaskPriority[]).map(p => (
                   <button
                     key={p}
                     type="button"
                     onClick={() => setPriority(p)}
                     style={{
-                      padding: '8px',
-                      borderRadius: 'var(--radius-md)',
-                      border: `1px solid ${priority === p ? 'var(--brand-primary)' : 'var(--surface-border)'}`,
-                      backgroundColor: priority === p ? 'var(--brand-subtle)' : 'var(--surface-overlay)',
-                      color: priority === p ? 'oklch(90% 0.1 250)' : 'var(--text-secondary)',
-                      fontWeight: 600,
+                      height: '36px',
+                      borderRadius: '8px',
+                      border: `1px solid ${
+                        priority === p ? 'var(--accent-border)' : 'var(--border-hairline)'
+                      }`,
+                      backgroundColor: priority === p ? 'var(--accent-soft)' : 'var(--bg-raised)',
+                      color: priority === p ? 'var(--accent)' : 'var(--text-secondary)',
+                      fontSize: 'var(--text-xs)',
                       textTransform: 'capitalize'
                     }}
                   >
@@ -236,35 +242,47 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ isOpen, onClos
             </div>
 
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                <label style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  Clock Countdown Timer *
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '8px'
+                }}
+              >
+                <label style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
+                  Timer duration
                 </label>
                 <button
                   type="button"
                   onClick={() => setUseCustomDate(!useCustomDate)}
-                  style={{ background: 'none', color: 'var(--brand-primary)', fontSize: '11px', padding: 0 }}
+                  style={{ color: 'var(--accent)', fontSize: 'var(--text-xs)' }}
                 >
-                  {useCustomDate ? 'Quick Timer' : 'Custom Date/Time'}
+                  {useCustomDate ? 'Use presets' : 'Pick date & time'}
                 </button>
               </div>
 
               {!useCustomDate ? (
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  {timerPresets.map((preset) => (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '8px' }}>
+                  {timerPresets.map(preset => (
                     <button
                       key={preset.minutes}
                       type="button"
                       onClick={() => setTimerMinutes(preset.minutes)}
+                      className="mono"
                       style={{
-                        flex: 1,
-                        padding: '10px 4px',
-                        borderRadius: 'var(--radius-md)',
-                        border: `1px solid ${timerMinutes === preset.minutes ? 'var(--brand-primary)' : 'var(--surface-border)'}`,
-                        backgroundColor: timerMinutes === preset.minutes ? 'var(--brand-subtle)' : 'var(--surface-overlay)',
-                        color: timerMinutes === preset.minutes ? 'oklch(90% 0.1 250)' : 'var(--text-primary)',
-                        fontWeight: 600,
-                        fontSize: 'var(--font-size-xs)'
+                        height: '36px',
+                        borderRadius: '8px',
+                        border: `1px solid ${
+                          timerMinutes === preset.minutes
+                            ? 'var(--accent-border)'
+                            : 'var(--border-hairline)'
+                        }`,
+                        backgroundColor:
+                          timerMinutes === preset.minutes ? 'var(--accent-soft)' : 'var(--bg-raised)',
+                        color:
+                          timerMinutes === preset.minutes ? 'var(--accent)' : 'var(--text-primary)',
+                        fontSize: 'var(--text-xs)'
                       }}
                     >
                       {preset.label}
@@ -276,40 +294,53 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ isOpen, onClos
                   type="datetime-local"
                   required={useCustomDate}
                   value={customDateTime}
-                  onChange={(e) => setCustomDateTime(e.target.value)}
+                  onChange={e => setCustomDateTime(e.target.value)}
                   style={{ colorScheme: 'dark' }}
                 />
               )}
             </div>
 
-            <button type="submit" className="btn-primary" style={{ marginTop: '8px', padding: '14px' }}>
-              Arm Clock & Add Task
+            <button type="submit" className="btn-primary">
+              Add task
             </button>
           </form>
         ) : (
-          /* ================= BATCH MULTI-TASK FORM ================= */
-          <form onSubmit={handleBatchSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <form onSubmit={handleBatchSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <label style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  Shared Sprint Timer for All Tasks
-                </label>
-              </div>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                {timerPresets.map((preset) => (
+              <label
+                style={{
+                  display: 'block',
+                  fontSize: 'var(--text-xs)',
+                  color: 'var(--text-secondary)',
+                  marginBottom: '8px'
+                }}
+              >
+                Timer for batch
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '8px' }}>
+                {timerPresets.map(preset => (
                   <button
                     key={preset.minutes}
                     type="button"
                     onClick={() => setBatchTimerMinutes(preset.minutes)}
+                    className="mono"
                     style={{
-                      flex: 1,
-                      padding: '8px 4px',
-                      borderRadius: 'var(--radius-md)',
-                      border: `1px solid ${batchTimerMinutes === preset.minutes ? 'var(--brand-primary)' : 'var(--surface-border)'}`,
-                      backgroundColor: batchTimerMinutes === preset.minutes ? 'var(--brand-subtle)' : 'var(--surface-overlay)',
-                      color: batchTimerMinutes === preset.minutes ? 'oklch(90% 0.1 250)' : 'var(--text-primary)',
-                      fontWeight: 600,
-                      fontSize: 'var(--font-size-xs)'
+                      height: '36px',
+                      borderRadius: '8px',
+                      border: `1px solid ${
+                        batchTimerMinutes === preset.minutes
+                          ? 'var(--accent-border)'
+                          : 'var(--border-hairline)'
+                      }`,
+                      backgroundColor:
+                        batchTimerMinutes === preset.minutes
+                          ? 'var(--accent-soft)'
+                          : 'var(--bg-raised)',
+                      color:
+                        batchTimerMinutes === preset.minutes
+                          ? 'var(--accent)'
+                          : 'var(--text-primary)',
+                      fontSize: 'var(--text-xs)'
                     }}
                   >
                     {preset.label}
@@ -319,78 +350,94 @@ export const CreateTaskModal: React.FC<CreateTaskModalProps> = ({ isOpen, onClos
             </div>
 
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                <label style={{ fontSize: 'var(--font-size-xs)', fontWeight: 600, color: 'var(--text-secondary)' }}>
-                  Task Objectives ({batchItems.length})
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: '8px'
+                }}
+              >
+                <label style={{ fontSize: 'var(--text-xs)', color: 'var(--text-secondary)' }}>
+                  Tasks ({batchItems.length})
                 </label>
                 <button
                   type="button"
                   onClick={addBatchRow}
                   style={{
-                    background: 'none',
-                    color: 'var(--brand-primary)',
-                    fontSize: '11px',
-                    fontWeight: 600,
-                    display: 'flex',
+                    color: 'var(--accent)',
+                    fontSize: 'var(--text-xs)',
+                    display: 'inline-flex',
                     alignItems: 'center',
-                    gap: '4px',
-                    padding: 0
+                    gap: '4px'
                   }}
                 >
-                  <Plus size={13} />
-                  <span>Add Another Task</span>
+                  <Plus size={14} strokeWidth={1.5} />
+                  <span>Add row</span>
                 </button>
               </div>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', maxHeight: '240px', overflowY: 'auto', paddingRight: '2px' }}>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '8px',
+                  maxHeight: '240px',
+                  overflowY: 'auto'
+                }}
+              >
                 {batchItems.map((item, index) => (
                   <div
                     key={item.id}
                     style={{
-                      padding: '10px',
-                      backgroundColor: 'var(--surface-overlay)',
-                      borderRadius: 'var(--radius-md)',
-                      border: '1px solid var(--surface-border)',
+                      padding: '12px',
+                      backgroundColor: 'var(--bg-raised)',
+                      borderRadius: '12px',
+                      border: '1px solid var(--border-hairline)',
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '8px'
                     }}
                   >
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                      <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 700, width: '18px' }}>
-                        #{index + 1}
+                      <span
+                        className="mono"
+                        style={{ fontSize: 'var(--text-xs)', color: 'var(--text-muted)', width: '20px' }}
+                      >
+                        {index + 1}.
                       </span>
                       <input
                         type="text"
-                        placeholder={`Task ${index + 1} Title *`}
+                        placeholder={`Task ${index + 1}`}
                         value={item.title}
-                        onChange={(e) => updateBatchRow(item.id, 'title', e.target.value)}
-                        style={{ flex: 1, padding: '8px 10px', fontSize: 'var(--font-size-xs)' }}
+                        onChange={e => updateBatchRow(item.id, 'title', e.target.value)}
+                        style={{ flex: 1, padding: '8px 12px', fontSize: 'var(--text-sm)', backgroundColor: 'var(--bg-card)' }}
                       />
                       {batchItems.length > 1 && (
                         <button
                           type="button"
                           onClick={() => removeBatchRow(item.id)}
-                          style={{ background: 'none', color: 'var(--text-muted)', padding: '4px' }}
+                          style={{ color: 'var(--text-muted)', padding: '4px' }}
+                          aria-label="Remove task row"
                         >
-                          <Trash2 size={14} />
+                          <Trash2 size={14} strokeWidth={1.5} />
                         </button>
                       )}
                     </div>
                     <input
                       type="text"
-                      placeholder="Optional notes or links..."
+                      placeholder="Notes"
                       value={item.notes}
-                      onChange={(e) => updateBatchRow(item.id, 'notes', e.target.value)}
-                      style={{ padding: '6px 10px', fontSize: '11px', backgroundColor: 'var(--surface-raised)' }}
+                      onChange={e => updateBatchRow(item.id, 'notes', e.target.value)}
+                      style={{ padding: '8px 12px', fontSize: 'var(--text-xs)', backgroundColor: 'var(--bg-card)' }}
                     />
                   </div>
                 ))}
               </div>
             </div>
 
-            <button type="submit" className="btn-primary" style={{ marginTop: '6px', padding: '14px' }}>
-              Deploy All {batchItems.filter(b => b.title.trim()).length || batchItems.length} Tasks
+            <button type="submit" className="btn-primary" disabled={validBatchCount === 0}>
+              Add {validBatchCount || 0} {validBatchCount === 1 ? 'task' : 'tasks'}
             </button>
           </form>
         )}
